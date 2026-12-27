@@ -30,6 +30,11 @@ Environment (all optional — see `.env.example`):
 | `RPC_URL` | `https://api.devnet.solana.com` | Solana RPC endpoint |
 | `PROGRAM_ID` | `3saBUgv18krHGNgKE149rBLemQp1c5YgeRUx9NjfuSuN` | Pristine Sol program id |
 | `PORT` | `4021` | HTTP port |
+| `PROFILES_FILE` | `api/data/profiles.json` | Off-chain borrower profile store (social links) |
+| `IG_APP_ID` | unset | Instagram (Meta) app id — enables Instagram sign-in |
+| `IG_APP_SECRET` | unset | Instagram app secret |
+| `IG_REDIRECT_URI` | unset | OAuth redirect URI registered in the Meta app; must point at this API's `/auth/instagram/callback` |
+| `API_SESSION_SECRET` | unset | HMAC secret for session JWTs (Instagram sign-in) |
 | `DEMO_EXECUTE` | unset (off) | Set to `1` (with the key file below) to enable demo execution |
 | `DEMO_SIGNER_KEY_FILE` | unset | Path to a Solana keypair JSON file (devnet only) |
 
@@ -71,6 +76,101 @@ Every `POST /tx/*` response has the shape:
   "warnings": ["…"]
 }
 ```
+
+## Borrower profiles & socials (off-chain)
+
+A profile layer that sits **beside** the on-chain reputation counters
+(`src/profiles.js`). Rep stays on-chain; this layer only stores **optional**
+social links a borrower chooses to attach to their wallet. It is off-chain
+only — the program is untouched — and a link can be removed at any time.
+Records live in a small JSON store (`PROFILES_FILE`, default
+`api/data/profiles.json`, created on first write, gitignored). The record
+shape is generic so other networks slot in later:
+
+```json
+{ "address": "…",
+  "socials": { "instagram": { "handle": "…", "igUserId": "12345" | null,
+                              "status": "claimed" | "verified",
+                              "linkedAt": "…", "updatedAt": "…" } | null },
+  "updatedAt": "…" }
+```
+
+**Status levels, honestly distinguished:**
+
+- `claimed` — the wallet signed the canonical link message (ed25519 over
+  the UTF-8 message bytes — the standard Solana `signMessage`) binding its
+  address to the handle. Proves the *wallet* claims the handle; it does
+  **not** prove the wallet controls the Instagram account.
+- `verified` — Instagram account control was *also* proven with a bio
+  code: the API issued a short-lived code, the borrower put it in their IG
+  bio, and a bio checker confirmed it. The checker is **pluggable**
+  (`createProfileService({ bioChecker })` in `src/profiles.js`) because
+  reading an arbitrary bio needs Instagram access this API does not have.
+  The default checker reports *unavailable*: `POST …/verify` then returns
+  `verification: "unavailable"` with an explanatory note and the link stays
+  `claimed`. **Nothing ever fakes `verified`.** To enable the tier, wire a
+  checker function backed by an integration that can read bios.
+
+The Instagram **user id** (immutable) is stored next to the handle
+(changeable) whenever it becomes known — returned by a bio checker at
+verify time, or bound automatically at Instagram sign-in (below).
+
+**Privacy note:** while a link is shown it is public — anyone can read
+`GET /profile/:address`, and linking a public identity to a wallet is
+visible for as long as the link stands. Unlinking removes it from this API
+entirely.
+
+### GET /profile/:address — on-chain reputation (from the borrower's vault) + the socials block
+### POST /profile/:address/instagram/link — `{ "handle": "…", "signature": "…" }`; the signature is the wallet's ed25519 signature (base64, hex, or base58) over the canonical message (returned verbatim by the MCP tool `pristine_sol_link_instagram` when called without a signature):
+
+```
+Pristine Sol — link Instagram
+Wallet: <pubkey>
+Instagram: @handle
+Network: devnet
+```
+
+Bad signatures, malformed handles, and signatures by a different wallet are rejected. Stores the link at status `claimed`.
+
+### POST /profile/:address/instagram/challenge — issues a bio code (`pristine-XXXXXX`, 30-minute expiry) for the `verified` tier; authorized by a wallet signature over the canonical challenge message, or by an Instagram session token for this address
+### POST /profile/:address/instagram/verify — runs the configured bio checker against the outstanding challenge; with no checker configured this honestly returns `verification: "unavailable"` and the link stays `claimed`
+### DELETE /profile/:address/instagram — removes the link; authorized by a wallet signature over the canonical unlink message (body `{ "signature": "…" }`), or by an Instagram session token for this address
+
+## Instagram sign-in
+
+A borrower who has linked Instagram can also **sign in** with it
+(`src/auth.js`). Sessions are signed JWTs (HS256, `API_SESSION_SECRET`,
+7-day expiry).
+
+- `GET /auth/instagram` — 302 redirect to Instagram's OAuth authorize URL.
+- `GET /auth/instagram/callback` — exchanges the code for an IG access
+  token, fetches the IG user id + username, and resolves the profile whose
+  `socials.instagram` matches that IG account (by immutable user id first,
+  then by handle; only `claimed`/`verified` links count). On success it
+  issues the session token and binds the IG user id onto the profile if it
+  wasn't stored yet. If the IG account is linked to **no** wallet, the
+  callback returns `404 { "error": "no_linked_wallet", "igUserId", "username" }`
+  so the client can continue into the wallet-signed link flow — no session
+  is issued.
+- `GET /auth/me` — with `Authorization: Bearer <token>`, returns the
+  session's wallet address + full profile.
+
+**Hard security rule:** an Instagram session can read the profile and
+manage the profile/socials only (the challenge/unlink calls above accept
+a session for its *own* address). A session can **never** authorize a
+value-moving action. This API never custodies keys and every `/tx/*`
+endpoint returns an unsigned payload for a wallet to sign — session auth
+does not change that and is not a signing path. The MCP server has no
+session auth at all; it stays wallet-signature based.
+
+**Availability:** all four of `IG_APP_ID`, `IG_APP_SECRET`,
+`IG_REDIRECT_URI`, `API_SESSION_SECRET` must be set, or the `/auth/*`
+endpoints return `503` with a "not configured" error — never a fake
+success. A real Meta app (and Meta app review before public use) is a
+separate later step; the OAuth endpoints it must register are the ones
+above. The IG endpoints are env-overridable (`IG_OAUTH_BASE_URL`,
+`IG_TOKEN_BASE_URL`, `IG_GRAPH_BASE_URL`) for testing against a mock
+Instagram.
 
 ## Demo execution (off by default)
 

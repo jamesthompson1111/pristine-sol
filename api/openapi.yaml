@@ -6,6 +6,20 @@ info:
     REST API over the deployed Pristine Sol program on Solana devnet.
     Reads live state and builds unsigned transactions; never custodies keys.
     Program 3saBUgv18krHGNgKE149rBLemQp1c5YgeRUx9NjfuSuN.
+
+    Borrower profiles (the /profile paths) are an OFF-CHAIN layer beside the
+    on-chain reputation counters: optional social links (Instagram first),
+    stored per wallet, removable at any time. Status "claimed" means the
+    wallet signed the link message; "verified" additionally requires the
+    bio-code check, which needs a bio checker configured on the server —
+    the default is unavailable and verification then honestly reports so.
+
+    SECURITY NOTE — Instagram sessions (the /auth paths) can read the
+    profile and manage the profile/socials ONLY. A session can NEVER
+    authorize a value-moving action: every /tx/* endpoint returns an
+    UNSIGNED payload that a wallet must sign, and session tokens are not
+    accepted there. Without IG_APP_ID / IG_APP_SECRET / IG_REDIRECT_URI /
+    API_SESSION_SECRET configured, the /auth/* endpoints return 503.
 servers:
   - url: http://localhost:4021
 paths:
@@ -174,3 +188,59 @@ paths:
                 ask: { type: string, description: Token base units; "0" or omitted = full claim }
                 execute: { type: boolean, default: false }
       responses: { "200": { description: Unsigned transaction payload } }
+  /profile/{address}:
+    get:
+      summary: Borrower profile — on-chain reputation counters from the borrower's vault, plus the off-chain socials block (instagram link is null or { handle, igUserId, status claimed|verified, linkedAt, updatedAt })
+      parameters:
+        - { name: address, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Profile (reputation + socials) }, "400": { description: Bad address } }
+  /profile/{address}/instagram/link:
+    post:
+      summary: Link an Instagram handle to the wallet's profile (status "claimed"). Body { handle, signature } — the signature is the wallet's ed25519 signature (base64, hex, or base58) over the canonical link message.
+      parameters:
+        - { name: address, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [handle, signature]
+              properties:
+                handle: { type: string }
+                signature: { type: string }
+      responses: { "200": { description: The stored profile record }, "400": { description: Bad signature or handle } }
+  /profile/{address}/instagram/challenge:
+    post:
+      summary: Issue a bio code for the "verified" tier (30-minute expiry). Authorized by a wallet signature over the canonical challenge message (body { signature }), or by an Instagram session for this address.
+      parameters:
+        - { name: address, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Bio code + expiry + instructions }, "400": { description: Unauthorized or no link }, "403": { description: Session belongs to another address } }
+  /profile/{address}/instagram/verify:
+    post:
+      summary: Run the bio checker against the outstanding challenge. With no checker configured, returns verification "unavailable" and the link stays "claimed" — verified is never faked.
+      parameters:
+        - { name: address, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Profile record + verification outcome }, "400": { description: No link or no live challenge, or code not found in bio } }
+  /profile/{address}/instagram:
+    delete:
+      summary: Remove the Instagram link. Authorized by a wallet signature over the canonical unlink message (body { signature }), or by an Instagram session for this address.
+      parameters:
+        - { name: address, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Profile record after removal, with removed flag }, "400": { description: Unauthorized }, "403": { description: Session belongs to another address } }
+  /auth/instagram:
+    get:
+      summary: Begin Instagram sign-in — 302 redirect to Instagram's OAuth authorize URL. 503 when Instagram sign-in is not configured.
+      responses: { "302": { description: Redirect to Instagram OAuth }, "503": { description: Instagram sign-in not configured } }
+  /auth/instagram/callback:
+    get:
+      summary: OAuth callback — exchanges the code, resolves the linked wallet profile, issues a session JWT (HS256, 7-day expiry). 404 no_linked_wallet (with the IG user id and username) when the IG account is linked to no wallet.
+      parameters:
+        - { name: code, in: query, required: false, schema: { type: string } }
+        - { name: state, in: query, required: false, schema: { type: string } }
+        - { name: error, in: query, required: false, schema: { type: string } }
+      responses: { "200": { description: Session issued — token, tokenType, expiresAt, address, username, profile }, "400": { description: Sign-in not completed / bad state }, "404": { description: no_linked_wallet }, "503": { description: Instagram sign-in not configured } }
+  /auth/me:
+    get:
+      summary: The session's wallet address and full profile (Authorization Bearer JWT). Sessions can read/manage profile+socials only — never value-moving actions.
+      responses: { "200": { description: Session identity + profile }, "401": { description: Missing/invalid/expired token }, "503": { description: Instagram sign-in not configured } }

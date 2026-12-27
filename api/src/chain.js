@@ -366,6 +366,37 @@ export function createClient({ rpcUrl, programId } = {}) {
     }
   }
 
+  // ---- borrower reputation (profile layer reads) ---------------------------
+  // A borrower's vault is the PDA derived from their pubkey, and the vault
+  // account carries the public reputation counters. No vault -> no rep yet.
+
+  async function getBorrowerRep(address) {
+    const borrowerPk = requirePubkey(address, "address");
+    const vault = vaultPda(borrowerPk);
+    try {
+      const v = await fetchVault(vault);
+      const reputation = {
+        loansTaken: Number(v.loansTaken),
+        loansFullyRepaid: Number(v.loansFullyRepaid),
+        loansShorted: Number(v.loansShorted),
+        totalRepaid: v.totalRepaid.toString(),
+        totalShortfall: v.totalShortfall.toString(),
+      };
+      return {
+        reputation,
+        reputationAvailable: true,
+        vaults: [{ address: vault.toBase58(), reputation }],
+      };
+    } catch {
+      return {
+        reputation: null,
+        reputationAvailable: false,
+        vaults: [],
+        reputationNote: "This wallet has no Pristine Sol vault yet, so there is no on-chain reputation to show.",
+      };
+    }
+  }
+
   // ---- transaction builders --------------------------------------------------
   // Payload shape: { programId, method, feePayer, recentBlockhash,
   // transaction: "<base64 unsigned legacy tx>", description, warnings }
@@ -627,6 +658,7 @@ export function createClient({ rpcUrl, programId } = {}) {
     getLoan,
     getFees,
     getRate,
+    getBorrowerRep,
     buildCreateVault,
     buildDeposit,
     buildPostOffer,

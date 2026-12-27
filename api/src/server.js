@@ -12,9 +12,44 @@ import http from "node:http";
 import fs from "node:fs";
 import { Keypair, Transaction } from "@solana/web3.js";
 import { createClient } from "./chain.js";
+import { createProfileService, normalizeAddress } from "./profiles.js";
+import { createAuthService } from "./auth.js";
 
 const PORT = Number(process.env.PORT || 4021);
 const client = createClient({});
+
+// ---- profile layer + Instagram sign-in ---------------------------------------
+// Profiles are OFF-CHAIN (see profiles.js): optional social links beside the
+// on-chain reputation counters. Instagram sign-in (see auth.js) is available
+// only when IG_APP_ID / IG_APP_SECRET / IG_REDIRECT_URI / API_SESSION_SECRET
+// are all set; otherwise the /auth/* endpoints honestly return 503.
+const profiles = createProfileService({ repFetcher: (address) => client.getBorrowerRep(address) });
+const auth = createAuthService({ profiles, getProfile: (address) => profiles.getProfile(address) });
+
+// Authorize a profile/socials write for `address`: either an Instagram
+// session for THIS address, or a wallet signature over the action's
+// canonical message in body.signature. Sessions can manage profile/socials
+// only — they are never accepted anywhere else in this API.
+function authorizeProfileWrite(address, action, body, req) {
+  const session = auth.authenticate(req);
+  if (session) {
+    let addr;
+    try { addr = normalizeAddress(address); } catch { addr = address; }
+    if (session.address !== addr) {
+      const err = new Error(`this Instagram session belongs to ${session.address}, not ${address} — a session can only manage its own profile`);
+      err.status = 403;
+      throw err;
+    }
+    return { via: "session" };
+  }
+  if (!body || !body.signature) {
+    throw new Error(
+      `missing authorization: sign the canonical ${action} message with the profile wallet and pass it as "signature", or send an Instagram session token for this address`
+    );
+  }
+  profiles.assertSigned(address, action, body.signature);
+  return { via: "signature" };
+}
 
 // ---- demo execution setup ---------------------------------------------------
 let demoKeypair = null;
@@ -142,6 +177,52 @@ const routes = [
       return maybeExecute(await client.buildSurrender(body), body);
     },
   },
+  // ---- borrower profiles + socials (off-chain; see profiles.js) --------------
+  { method: "GET", pattern: /^\/profile\/([^/]+)$/, handler: async (m) => profiles.getProfile(m[1]) },
+  {
+    method: "POST", pattern: /^\/profile\/([^/]+)\/instagram\/link$/,
+    handler: async (m, body) => {
+      requireFields(body, ["handle", "signature"]);
+      return profiles.linkInstagram(m[1], body);
+    },
+  },
+  {
+    method: "POST", pattern: /^\/profile\/([^/]+)\/instagram\/challenge$/,
+    handler: async (m, body, query, req) => {
+      authorizeProfileWrite(m[1], "challenge", body, req);
+      return profiles.issueChallenge(m[1]);
+    },
+  },
+  {
+    method: "POST", pattern: /^\/profile\/([^/]+)\/instagram\/verify$/,
+    handler: async (m) => profiles.verifyInstagram(m[1]),
+  },
+  {
+    method: "DELETE", pattern: /^\/profile\/([^/]+)\/instagram$/,
+    handler: async (m, body, query, req) => {
+      authorizeProfileWrite(m[1], "unlink", body, req);
+      return profiles.unlinkInstagram(m[1]);
+    },
+  },
+  // ---- Instagram sign-in (see auth.js) ----------------------------------------
+  {
+    method: "GET", pattern: /^\/auth\/instagram$/,
+    handler: async () => ({ redirect: auth.beginAuth() }),
+  },
+  {
+    method: "GET", pattern: /^\/auth\/instagram\/callback$/,
+    handler: async (m, body, query) =>
+      auth.handleCallback({
+        code: query.get("code"),
+        state: query.get("state"),
+        error: query.get("error"),
+        errorDescription: query.get("error_description"),
+      }),
+  },
+  {
+    method: "GET", pattern: /^\/auth\/me$/,
+    handler: async (m, body, query, req) => auth.me(req),
+  },
 ];
 
 const server = http.createServer(async (req, res) => {
@@ -152,8 +233,17 @@ const server = http.createServer(async (req, res) => {
       if (route.method !== req.method) continue;
       const m = path.match(route.pattern);
       if (!m) continue;
-      const body = req.method === "POST" ? await readBody(req) : {};
-      const result = await route.handler(m, body);
+      const body = req.method === "POST" || req.method === "DELETE" ? await readBody(req) : {};
+      const result = await route.handler(m, body, url.searchParams, req);
+      if (result && typeof result === "object" && result.redirect) {
+        res.writeHead(302, { location: result.redirect });
+        return res.end();
+      }
+      if (result && typeof result === "object" && Number.isInteger(result.__status)) {
+        const status = result.__status;
+        const { __status, ...rest } = result;
+        return sendJson(res, status, rest);
+      }
       return sendJson(res, 200, result);
     }
     return sendJson(res, 404, { error: `no route for ${req.method} ${path}` });

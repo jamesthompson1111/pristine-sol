@@ -286,3 +286,60 @@ Getting there took four fixes the original plan did not anticipate:
 - `api/`, `mcp/` — as above.
 - `web/` — the pristine-sol.vercel.app landing page.
 - `evm-prototype/` — the superseded EVM design prototype (spec only).
+
+## Borrower profiles, Instagram link + Instagram sign-in (Dec 27, 2026)
+
+Added to `api/` and `mcp/` at the owner's direction (linking is OPTIONAL,
+off-chain only — no program changes, nothing redeployed). Mirrors the
+Pristine Cash API build of the same date:
+
+- **Profile layer — `api/src/profiles.js` (REAL).** A record keyed by
+  wallet address: `{ address, socials: { instagram: { handle, igUserId,
+  status, linkedAt, updatedAt } | null }, updatedAt }`, stored in
+  `api/data/profiles.json` (JSON file store, created on first write,
+  gitignored; `PROFILES_FILE` overrides). The `socials` object is generic
+  so other networks slot in without a schema change.
+- **Status levels (honest).** `claimed` = the wallet signed the canonical
+  link message (ed25519 over the UTF-8 message bytes — standard Solana
+  signMessage; base64/hex/base58 signatures accepted) binding address +
+  handle — proves the wallet claims the handle. `verified` additionally
+  requires the bio-code flow: `POST …/instagram/challenge` issues a
+  30-minute code, `POST …/instagram/verify` runs a PLUGGABLE bio checker.
+  **The default checker is a STUB that reports "unavailable"** (reading a
+  bio needs Instagram access the API does not have): verify returns
+  `verification: "unavailable"` and the link stays `claimed`. A unit test
+  with a working stub checker proves the `verified` upgrade path,
+  including storing the checker's `igUserId`. Nothing fakes `verified`.
+- **Endpoints (REAL, tested).** `GET /profile/:address` (on-chain rep +
+  socials), `POST /profile/:address/instagram/link`,
+  `POST …/challenge`, `POST …/verify`, `DELETE …/instagram` (wallet
+  signature over the canonical unlink message, or an IG session for the
+  same address). Writes are signed-message based only — the API still
+  never custodies keys.
+- **Reputation read (REAL, live).** `chain.js` gained
+  `getBorrowerRep(address)`: derives the borrower's vault PDA and reads
+  its counters. Verified against live devnet — the demo borrower
+  (`7qxUnn…BYr9nnX`) returns `loansTaken: 1` with the demo vault, matching
+  the deployment record above.
+- **Instagram sign-in — `api/src/auth.js` (REAL flow, UNCONFIGURED in
+  practice).** `GET /auth/instagram` 302s to Instagram's OAuth authorize
+  URL; `GET /auth/instagram/callback` exchanges the code, fetches the IG
+  user id + username, resolves the profile whose link matches (by
+  immutable `igUserId` first, then handle; claimed or verified), binds
+  `igUserId` onto the profile on first resolution, and issues a session
+  JWT (HS256 on node:crypto, `API_SESSION_SECRET`, 7-day expiry).
+  Unlinked IG accounts get `404 no_linked_wallet` with the IG id/username
+  so a client can continue into the link flow. `GET /auth/me` returns the
+  session's address + profile. **HARD RULE: a session can read the profile
+  and manage profile/socials only — it is never accepted by `/tx/*` and
+  is not a signing path.** Without `IG_APP_ID` / `IG_APP_SECRET` /
+  `IG_REDIRECT_URI` / `API_SESSION_SECRET` the auth endpoints return 503
+  "not configured" — **no Meta app exists yet**; creating one (plus Meta
+  app review) is a later owner step. The flow was tested end-to-end
+  against a MOCK Instagram (code exchange, profile fetch, linked and
+  unlinked resolution, session issue, `/auth/me`, 503 behavior): 21/21
+  API checks passed, plus MCP profile tools 5/5 (18 tools total; MCP has
+  NO session auth — wallet signatures only).
+- **Docs.** `api/README.md`, `api/openapi.yaml` (24 paths), and
+  `mcp/README.md` cover the endpoints, the status levels, the checker
+  stub, and the session security rule.
