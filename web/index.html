@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pristine Sol — It's your money.</title>
+<meta name="description" content="Perpetual credit against native SOL on Solana. No price-triggered liquidations. The only sale is the one you agreed to, on the date you set.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="wordmark" href="index.html">Pristine <span>Sol</span></a>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#fees">Fees</a>
+      <a href="#rep">Rep</a>
+      <a href="#lenders">Lenders</a>
+      <a href="#status">Status</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div class="hero">
+    <h1>Pristine Sol</h1>
+    <p class="tagline">It's your money.</p>
+    <p class="hero-line">Perpetual credit against native SOL on Solana. No price-triggered liquidations. The only sale is the one you agreed to, on the date you set.</p>
+    <div class="hero-links">
+      <a class="btn btn-primary" href="#how">How it works</a>
+      <a class="btn" href="#status">Status</a>
+    </div>
+  </div>
+
+  <section aria-label="What it is">
+    <div class="blocks">
+      <div>
+        <h3>Your SOL stays yours</h3>
+        <p>Collateral is never sold because a price moved. There is no price-triggered liquidation engine.</p>
+      </div>
+      <div>
+        <h3>Loans are perpetual</h3>
+        <p>One date, set by you: the lockout. Nothing can be called before it. No margin call. Repay when you choose.</p>
+      </div>
+      <div>
+        <h3>The borrower sets the terms</h3>
+        <p>Currency, amount, rate, lockout years. Lenders fund them or pass.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li>
+        <span class="step-num">01</span>
+        <div>
+          <h3>Deposit SOL</h3>
+          <p>A borrower opens a vault and deposits native SOL. Collateral is automatically staked on Solana.</p>
+        </div>
+      </li>
+      <li>
+        <span class="step-num">02</span>
+        <div>
+          <h3>Post the terms</h3>
+          <p>The borrower sets the currency, amount, rate and lockout years. Those are the terms.</p>
+        </div>
+      </li>
+      <li>
+        <span class="step-num">03</span>
+        <div>
+          <h3>Lenders fund or pass</h3>
+          <p>Funding creates a transferable claim. Payments go to whoever holds it.</p>
+        </div>
+      </li>
+      <li>
+        <span class="step-num">04</span>
+        <div>
+          <h3>Surrender to enforce</h3>
+          <p>After that loan's lockout, the holder may surrender the claim. The waterfall pays senior claims first.</p>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section id="fees">
+    <h2>Fees</h2>
+    <p class="muted">Half a percent to open, a tenth a year, half a percent when a claim changes hands, ten percent of the staking yield. Nothing else.</p>
+    <table>
+      <thead>
+        <tr><th scope="col">Fee</th><th scope="col">Rate</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Origination</td><td class="value">0.5%</td></tr>
+        <tr><td>Servicing</td><td class="value">0.1% per year</td></tr>
+        <tr><td>Claim transfer</td><td class="value">0.5%</td></tr>
+        <tr><td>Staking yield</td><td class="value">10%</td></tr>
+      </tbody>
+    </table>
+    <p class="table-note">These are maximums, set in the program. <strong>Fees can only go down.</strong></p>
+    <p class="table-note">One fee comes out of the collateral: servicing, a tenth a year, taken in SOL. Every other fee is paid on top — your collateral is otherwise untouched.</p>
+  </section>
+
+  <section id="rep">
+    <h2>Rep</h2>
+    <div class="proof-item">
+      <h3>Repayment is public</h3>
+      <p>All repayments are public, so the borrower can gain rep. The record is the underwriting.</p>
+    </div>
+    <div class="proof-item">
+      <h3>Rep earns room</h3>
+      <p>A proven borrower can borrow beyond the market value of their SOL. Their history does what a credit check cannot.</p>
+    </div>
+  </section>
+
+  <section id="lenders">
+    <h2>For lenders</h2>
+    <p class="muted">Lenders fund because of the lockout, paradoxically. It turns a loan into a priced term, gives appreciating collateral time to work, and selects for patient capital.</p>
+    <p class="closing">"It self-selects for lenders that value Pristine Sol."</p>
+  </section>
+
+  <section id="status">
+    <span class="badge">In development</span>
+    <h2>Status</h2>
+    <p class="muted">In development — Solana devnet next. Mainnet follows the soak.</p>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap footer-inner">
+    <span>Pristine Sol — on Solana.</span>
+    <a href="https://pristine-cash.vercel.app">Pristine Cash — the Ethereum sibling</a>
+  </div>
+</footer>
+
+</body>
+</html>
