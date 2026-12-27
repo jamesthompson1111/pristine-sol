@@ -6,6 +6,47 @@ wallet to sign. **It never custodies keys.**
 
 - Program: `3saBUgv18krHGNgKE149rBLemQp1c5YgeRUx9NjfuSuN`
 - Default RPC: `https://api.devnet.solana.com`
+- Public production base URL: `https://pristine-sol.147-182-162-151.sslip.io`
+
+## Public read access
+
+The read endpoints are public, gated by a **public read key** — public by
+design, safe to publish, and published on the terms page
+(`web/terms.html`), which always carries the current key:
+
+```
+pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4
+```
+
+Send it either way:
+
+```bash
+curl https://pristine-sol.147-182-162-151.sslip.io/protocol \
+  -H "x-api-key: pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4"
+
+curl https://pristine-sol.147-182-162-151.sslip.io/vaults \
+  -H "Authorization: Bearer pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4"
+```
+
+**Scope.** The key gates every GET read route: `/protocol`, `/fees`,
+`/rates/:mint`, all `/vaults…` GET routes (including offers and loans),
+and `GET /profile/:address`. `/health` stays open with no key. Missing or
+wrong key → `401 { "error": … }`.
+
+The key is **read-only**. It never authorizes a write: `/tx/*` and profile
+mutations are unchanged (wallet signatures / Instagram sessions, as
+before), and a profile Instagram link/challenge/verify/unlink request that
+presents the public read key as its credential is rejected with `403`.
+`/auth/*` is unchanged too — `/auth/me` takes a session JWT as its Bearer
+token, not the read key.
+
+**Rate limits.** In-memory fixed-window limits, applied after key auth:
+**120 requests/minute per key** and **120 requests/minute per client IP**
+by default. Excess → `429 { "error": … }` with a `Retry-After` header.
+
+**Rotation.** Set `PUBLIC_READ_API_KEY` in the server environment to
+rotate; the terms page is updated to carry the new current key. With the
+env var unset, the server defaults to the published key above.
 
 The chain logic lives in `src/chain.js`
 (`createClient({ rpcUrl, programId })`, with the program IDL in
@@ -21,6 +62,7 @@ rendering wherever the denomination is known. Errors are
 cd api
 npm install
 npm start            # listens on PORT (default 4021)
+npm test             # public-read gate tests (test/public-read-api.test.mjs)
 ```
 
 Environment (all optional — see `.env.example`):
@@ -30,6 +72,9 @@ Environment (all optional — see `.env.example`):
 | `RPC_URL` | `https://api.devnet.solana.com` | Solana RPC endpoint |
 | `PROGRAM_ID` | `3saBUgv18krHGNgKE149rBLemQp1c5YgeRUx9NjfuSuN` | Pristine Sol program id |
 | `PORT` | `4021` | HTTP port |
+| `PUBLIC_READ_API_KEY` | the published public read key (see above) | Key gating the GET read routes; set to rotate |
+| `PUBLIC_READ_KEY_RATE_LIMIT_PER_MINUTE` | `120` | Fixed-window rate limit per public read key |
+| `PUBLIC_READ_IP_RATE_LIMIT_PER_MINUTE` | `120` | Fixed-window rate limit per client IP |
 | `PROFILES_FILE` | `api/data/profiles.json` | Off-chain borrower profile store (social links) |
 | `IG_APP_ID` | unset | Instagram (Meta) app id — enables Instagram sign-in |
 | `IG_APP_SECRET` | unset | Instagram app secret |
@@ -43,6 +88,16 @@ Environment (all optional — see `.env.example`):
 ```bash
 B=http://localhost:4021
 V=<demo vault address — see ../REALITY.md>
+```
+
+Read examples (against production; locally, use `$B` and the same key):
+
+```bash
+K=pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4
+curl https://pristine-sol.147-182-162-151.sslip.io/fees -H "x-api-key: $K"
+curl https://pristine-sol.147-182-162-151.sslip.io/vaults/$V -H "x-api-key: $K"
+curl https://pristine-sol.147-182-162-151.sslip.io/vaults/$V/loans -H "Authorization: Bearer $K"
+curl https://pristine-sol.147-182-162-151.sslip.io/profile/<borrower> -H "x-api-key: $K"
 ```
 
 ### GET /health — `{ "ok": true }`

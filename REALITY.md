@@ -279,6 +279,29 @@ Getting there took four fixes the original plan did not anticipate:
 - `mcp/` — MCP server (stdio) wrapping the API chain client: 8 read
   tools + 6 action tools (`pristine_sol_*`), unsigned by default, demo
   execution env-gated the same way.
+- **Public read API launch (Dec 27, 2026).** The API's GET read routes
+  (`/protocol`, `/fees`, `/rates/:mint`, all `/vaults…` GET routes, and
+  `GET /profile/:address`) are gated by a **public read key** — public by
+  design, published on the terms page (`web/terms.html`, which always
+  carries the current key) and in `api/README.md`:
+  `pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4`.
+  Accepted as `x-api-key` or `Authorization: Bearer <key>` (timing-safe
+  comparison); missing/wrong → 401. `/health` stays open; `/auth/*` is
+  unchanged (`/auth/me` still takes a session JWT, not the read key).
+  The key is read-only: `/tx/*` and profile mutation auth are unchanged,
+  and presenting the read key as the credential on a profile Instagram
+  link/challenge/verify/unlink returns 403. In-memory fixed-window rate
+  limits: **120 requests/minute per key and 120/minute per client IP**
+  by default (`PUBLIC_READ_KEY_RATE_LIMIT_PER_MINUTE` /
+  `PUBLIC_READ_IP_RATE_LIMIT_PER_MINUTE`); excess → 429 + `Retry-After`.
+  Rotation is env-led via `PUBLIC_READ_API_KEY`. Public base URL:
+  `https://pristine-sol.147-182-162-151.sslip.io` — the launch
+  configuration hosts the API on the Proof of Wubs droplet
+  (147.182.162.151) via systemd + Caddy HTTPS (hosting stood up by the
+  parent launch step). Covered by `api/test/public-read-api.test.mjs`
+  (`npm test` in `api/`): 7/7 passing Dec 27, 2026. A Developers page
+  (`web/docs.html`) documents the API + MCP surface. Instagram auth
+  stays unconfigured/503, as above.
 
 ## Layout
 

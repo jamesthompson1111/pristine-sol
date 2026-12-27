@@ -10,6 +10,7 @@
 
 import http from "node:http";
 import fs from "node:fs";
+import crypto from "node:crypto";
 import { Keypair, Transaction } from "@solana/web3.js";
 import { createClient } from "./chain.js";
 import { createProfileService, normalizeAddress } from "./profiles.js";
@@ -17,6 +18,82 @@ import { createAuthService } from "./auth.js";
 
 const PORT = Number(process.env.PORT || 4021);
 const client = createClient({});
+
+// ---- public read gate ---------------------------------------------------------
+// Read GET routes (except /health) require the public read key. The key is
+// PUBLIC BY DESIGN — it is published on the terms page, which always carries
+// the current key; rotation is env-led via PUBLIC_READ_API_KEY. It grants
+// reads only: it is explicitly rejected as a credential on profile writes.
+const PUBLIC_READ_API_KEY =
+  process.env.PUBLIC_READ_API_KEY ||
+  "pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4";
+const KEY_RATE_LIMIT = positiveInt(process.env.PUBLIC_READ_KEY_RATE_LIMIT_PER_MINUTE, 120);
+const IP_RATE_LIMIT = positiveInt(process.env.PUBLIC_READ_IP_RATE_LIMIT_PER_MINUTE, 120);
+
+function positiveInt(value, fallback) {
+  const n = Number.parseInt(value, 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+function hashValue(value) {
+  return crypto.createHash("sha256").update(String(value)).digest();
+}
+
+function keyMatches(presented) {
+  if (typeof presented !== "string" || presented.length === 0) return false;
+  return crypto.timingSafeEqual(hashValue(presented), hashValue(PUBLIC_READ_API_KEY));
+}
+
+// Credentials presented as the read key: x-api-key header and/or Bearer token.
+function presentedReadKeys(req) {
+  const keys = [];
+  const headerKey = req.headers["x-api-key"];
+  if (typeof headerKey === "string" && headerKey) keys.push(headerKey);
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === "string") {
+    const m = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (m) keys.push(m[1].trim());
+  }
+  return keys;
+}
+
+function hasPublicReadKey(req) {
+  return presentedReadKeys(req).some((k) => keyMatches(k));
+}
+
+function isGatedRead(method, path) {
+  if (method !== "GET") return false;
+  if (path === "/protocol" || path === "/fees" || path === "/vaults") return true;
+  if (/^\/rates\/[^/]+$/.test(path)) return true;
+  if (/^\/vaults\/.+$/.test(path)) return true;
+  if (/^\/profile\/[^/]+$/.test(path)) return true;
+  return false;
+}
+
+function isProfileInstagramMutation(method, path) {
+  if (method === "POST") return /^\/profile\/[^/]+\/instagram\/(link|challenge|verify)$/.test(path);
+  if (method === "DELETE") return /^\/profile\/[^/]+\/instagram$/.test(path);
+  return false;
+}
+
+// In-memory fixed-window rate limiting (per minute), no dependencies.
+const rateBuckets = new Map();
+function hitRateLimit(bucketName, id, limit) {
+  const now = Date.now();
+  const windowStart = Math.floor(now / 60000) * 60000;
+  const mapKey = `${bucketName}:${id}`;
+  let bucket = rateBuckets.get(mapKey);
+  if (!bucket || bucket.windowStart !== windowStart) {
+    bucket = { windowStart, count: 0 };
+    rateBuckets.set(mapKey, bucket);
+  }
+  bucket.count += 1;
+  if (bucket.count > limit) {
+    const retryAfter = Math.max(1, Math.ceil((windowStart + 60000 - now) / 1000));
+    return { allowed: false, retryAfter };
+  }
+  return { allowed: true, retryAfter: 0 };
+}
 
 // ---- profile layer + Instagram sign-in ---------------------------------------
 // Profiles are OFF-CHAIN (see profiles.js): optional social links beside the
@@ -89,9 +166,9 @@ async function maybeExecute(payload, body) {
 
 // ---- helpers ------------------------------------------------------------------
 
-function sendJson(res, status, obj) {
+function sendJson(res, status, obj, headers = {}) {
   const body = JSON.stringify(obj, null, 2);
-  res.writeHead(status, { "content-type": "application/json" });
+  res.writeHead(status, { "content-type": "application/json", ...headers });
   res.end(body);
 }
 
@@ -229,6 +306,27 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     const path = url.pathname.replace(/\/+$/, "") || "/";
+    // The public read key is read-only: never let it act as a credential on
+    // profile Instagram mutations (link/challenge/verify/unlink).
+    if (isProfileInstagramMutation(req.method, path) && hasPublicReadKey(req)) {
+      return sendJson(res, 403, { error: "the public read key is read-only and cannot authorize profile changes" });
+    }
+    // Public read gate: gated GET reads need the public read key, then pass
+    // the per-key and per-IP fixed-window rate limits before handling.
+    if (isGatedRead(req.method, path)) {
+      if (!hasPublicReadKey(req)) {
+        return sendJson(res, 401, { error: "missing or invalid public read API key" });
+      }
+      const keyCheck = hitRateLimit("key", "public-read-key", KEY_RATE_LIMIT);
+      if (!keyCheck.allowed) {
+        return sendJson(res, 429, { error: "rate limit exceeded for the public read key" }, { "retry-after": String(keyCheck.retryAfter) });
+      }
+      const ip = req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : "unknown";
+      const ipCheck = hitRateLimit("ip", ip, IP_RATE_LIMIT);
+      if (!ipCheck.allowed) {
+        return sendJson(res, 429, { error: "rate limit exceeded for this client IP" }, { "retry-after": String(ipCheck.retryAfter) });
+      }
+    }
     for (const route of routes) {
       if (route.method !== req.method) continue;
       const m = path.match(route.pattern);

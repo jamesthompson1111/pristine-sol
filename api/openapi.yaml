@@ -21,7 +21,35 @@ info:
     accepted there. Without IG_APP_ID / IG_APP_SECRET / IG_REDIRECT_URI /
     API_SESSION_SECRET configured, the /auth/* endpoints return 503.
 servers:
+  - url: https://pristine-sol.147-182-162-151.sslip.io
+    description: Production (public read API)
   - url: http://localhost:4021
+    description: Local
+components:
+  securitySchemes:
+    publicReadKeyHeader:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: >
+        The public read key (public by design; the current key is published
+        on the terms page). Gates the GET read operations only.
+    publicReadKeyBearer:
+      type: http
+      scheme: bearer
+      description: >
+        The same public read key sent as Authorization: Bearer <key>.
+        (On /auth/me the Bearer token is a session JWT instead — the read
+        key does not apply there.)
+  responses:
+    UnauthorizedReadKey:
+      description: Missing or invalid public read API key
+    RateLimited:
+      description: Public read rate limit exceeded (120 requests/minute per key and per IP by default)
+      headers:
+        Retry-After:
+          schema: { type: integer }
+          description: Seconds to wait before retrying
 paths:
   /health:
     get:
@@ -30,46 +58,70 @@ paths:
   /protocol:
     get:
       summary: Protocol state (authority, fee recipient, validator, fees, adapter)
-      responses: { "200": { description: Protocol info } }
+      security:
+        - publicReadKeyHeader: []
+        - publicReadKeyBearer: []
+      responses: { "200": { description: Protocol info }, "401": { $ref: "#/components/responses/UnauthorizedReadKey" }, "429": { $ref: "#/components/responses/RateLimited" } }
   /fees:
     get:
       summary: The clean fee stack and its hard maximums
-      responses: { "200": { description: Fee parameters } }
+      security:
+        - publicReadKeyHeader: []
+        - publicReadKeyBearer: []
+      responses: { "200": { description: Fee parameters }, "401": { $ref: "#/components/responses/UnauthorizedReadKey" }, "429": { $ref: "#/components/responses/RateLimited" } }
   /rates/{mint}:
     get:
       summary: Mock adapter rate account for a mint (devnet; mainnet route is Jupiter)
+      security:
+        - publicReadKeyHeader: []
+        - publicReadKeyBearer: []
       parameters:
         - { name: mint, in: path, required: true, schema: { type: string } }
-      responses: { "200": { description: Rate info }, "400": { description: No rate set } }
+      responses: { "200": { description: Rate info }, "400": { description: No rate set }, "401": { $ref: "#/components/responses/UnauthorizedReadKey" }, "429": { $ref: "#/components/responses/RateLimited" } }
   /vaults:
     get:
       summary: List all vaults with balances and reputation counters
-      responses: { "200": { description: Vault list } }
+      security:
+        - publicReadKeyHeader: []
+        - publicReadKeyBearer: []
+      responses: { "200": { description: Vault list }, "401": { $ref: "#/components/responses/UnauthorizedReadKey" }, "429": { $ref: "#/components/responses/RateLimited" } }
   /vaults/{address}:
     get:
       summary: Vault detail including stake positions and reputation record
+      security:
+        - publicReadKeyHeader: []
+        - publicReadKeyBearer: []
       parameters:
         - { name: address, in: path, required: true, schema: { type: string } }
-      responses: { "200": { description: Vault detail }, "400": { description: Vault not found } }
+      responses: { "200": { description: Vault detail }, "400": { description: Vault not found }, "401": { $ref: "#/components/responses/UnauthorizedReadKey" }, "429": { $ref: "#/components/responses/RateLimited" } }
   /vaults/{address}/offers:
     get:
       summary: List a vault's borrower-posted offers
+      security:
+        - publicReadKeyHeader: []
+        - publicReadKeyBearer: []
       parameters:
         - { name: address, in: path, required: true, schema: { type: string } }
-      responses: { "200": { description: Offer list } }
+      responses: { "200": { description: Offer list }, "401": { $ref: "#/components/responses/UnauthorizedReadKey" }, "429": { $ref: "#/components/responses/RateLimited" } }
   /vaults/{address}/loans:
     get:
       summary: List a vault's loans (claims)
+      security:
+        - publicReadKeyHeader: []
+        - publicReadKeyBearer: []
       parameters:
         - { name: address, in: path, required: true, schema: { type: string } }
-      responses: { "200": { description: Loan list } }
+      responses: { "200": { description: Loan list }, "401": { $ref: "#/components/responses/UnauthorizedReadKey" }, "429": { $ref: "#/components/responses/RateLimited" } }
   /vaults/{address}/loans/{loanId}:
     get:
       summary: One loan
+      security:
+        - publicReadKeyHeader: []
+        - publicReadKeyBearer: []
       parameters:
         - { name: address, in: path, required: true, schema: { type: string } }
         - { name: loanId, in: path, required: true, schema: { type: integer, minimum: 0 } }
-      responses: { "200": { description: Loan detail }, "400": { description: Loan not found } }
+      responses: { "200": { description: Loan detail }, "400": { description: Loan not found }, "401": { $ref: "#/components/responses/UnauthorizedReadKey" }, "429": { $ref: "#/components/responses/RateLimited" } }
   /tx/create-vault:
     post:
       summary: Build an unsigned createVault transaction
@@ -191,9 +243,12 @@ paths:
   /profile/{address}:
     get:
       summary: Borrower profile — on-chain reputation counters from the borrower's vault, plus the off-chain socials block (instagram link is null or { handle, igUserId, status claimed|verified, linkedAt, updatedAt })
+      security:
+        - publicReadKeyHeader: []
+        - publicReadKeyBearer: []
       parameters:
         - { name: address, in: path, required: true, schema: { type: string } }
-      responses: { "200": { description: Profile (reputation + socials) }, "400": { description: Bad address } }
+      responses: { "200": { description: Profile (reputation + socials) }, "400": { description: Bad address }, "401": { $ref: "#/components/responses/UnauthorizedReadKey" }, "429": { $ref: "#/components/responses/RateLimited" } }
   /profile/{address}/instagram/link:
     post:
       summary: Link an Instagram handle to the wallet's profile (status "claimed"). Body { handle, signature } — the signature is the wallet's ed25519 signature (base64, hex, or base58) over the canonical link message.

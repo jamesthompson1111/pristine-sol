@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Developers — Pristine Sol</title>
+<meta name="description" content="Pristine Sol API and AI interface. Solana devnet.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="wordmark" href="index.html">Pristine <span>Sol</span></a>
+    <nav>
+      <a href="index.html#how">How it works</a>
+      <a href="index.html#fees">Fees</a>
+      <a href="index.html#rep">Rep</a>
+      <a href="index.html#lenders">Lenders</a>
+      <a href="index.html#status">Status</a>
+      <a href="docs.html">Developers</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div class="page-head">
+    <h1>Developers</h1>
+    <p>Two ways in. Same protocol.</p>
+  </div>
+
+  <section id="api">
+    <h2>API</h2>
+    <p class="muted">A REST API reads live protocol state and builds unsigned transactions. It never holds keys — your wallet signs.</p>
+    <p class="muted">Base URL: <code>https://pristine-sol.147-182-162-151.sslip.io</code></p>
+    <p class="muted">Read endpoints take the public read key (read-only; it can never write or move funds). Send it as an <code>x-api-key</code> header or as <code>Authorization: Bearer &lt;key&gt;</code>. Rate limits are 120 requests per minute per key and per IP. The current key is always on the <a href="terms.html">terms page</a>:</p>
+<pre><code>pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4</code></pre>
+    <table>
+      <thead>
+        <tr><th scope="col">Method</th><th scope="col">Endpoint</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="method">GET</td><td><code>/health</code></td></tr>
+        <tr><td class="method">GET</td><td><code>/protocol</code></td></tr>
+        <tr><td class="method">GET</td><td><code>/fees</code></td></tr>
+        <tr><td class="method">GET</td><td><code>/rates/:mint</code></td></tr>
+        <tr><td class="method">GET</td><td><code>/vaults</code></td></tr>
+        <tr><td class="method">GET</td><td><code>/vaults/:address</code></td></tr>
+        <tr><td class="method">GET</td><td><code>/vaults/:address/offers</code></td></tr>
+        <tr><td class="method">GET</td><td><code>/vaults/:address/loans</code></td></tr>
+        <tr><td class="method">GET</td><td><code>/vaults/:address/loans/:loanId</code></td></tr>
+        <tr><td class="method">GET</td><td><code>/profile/:address</code></td></tr>
+        <tr><td class="method">POST</td><td><code>/tx/create-vault</code></td></tr>
+        <tr><td class="method">POST</td><td><code>/tx/deposit</code></td></tr>
+        <tr><td class="method">POST</td><td><code>/tx/post-offer</code></td></tr>
+        <tr><td class="method">POST</td><td><code>/tx/fund-offer</code></td></tr>
+        <tr><td class="method">POST</td><td><code>/tx/repay</code></td></tr>
+        <tr><td class="method">POST</td><td><code>/tx/transfer-claim</code></td></tr>
+        <tr><td class="method">POST</td><td><code>/tx/surrender</code></td></tr>
+        <tr><td class="method">POST</td><td><code>/profile/:address/instagram/link</code></td></tr>
+        <tr><td class="method">POST</td><td><code>/profile/:address/instagram/challenge</code></td></tr>
+        <tr><td class="method">POST</td><td><code>/profile/:address/instagram/verify</code></td></tr>
+        <tr><td class="method">DELETE</td><td><code>/profile/:address/instagram</code></td></tr>
+        <tr><td class="method">GET</td><td><code>/auth/instagram</code></td></tr>
+        <tr><td class="method">GET</td><td><code>/auth/instagram/callback</code></td></tr>
+        <tr><td class="method">GET</td><td><code>/auth/me</code></td></tr>
+      </tbody>
+    </table>
+
+<pre>curl https://pristine-sol.147-182-162-151.sslip.io/protocol \
+  -H "x-api-key: pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4"</pre>
+
+    <p class="note">Full OpenAPI spec and run instructions live in the repo under <code>api/</code>.</p>
+  </section>
+
+  <section id="ai">
+    <h2>AI interface</h2>
+    <p class="muted">An MCP server exposes the same protocol as tools, so an AI agent can read vaults and act without ever touching the contracts directly. It returns unsigned transactions for a wallet to sign; in devnet demo mode it can execute with a testnet-only key.</p>
+    <table>
+      <thead>
+        <tr><th scope="col">Tool</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>pristine_sol_protocol_info</code></td></tr>
+        <tr><td><code>pristine_sol_list_vaults</code></td></tr>
+        <tr><td><code>pristine_sol_get_vault</code></td></tr>
+        <tr><td><code>pristine_sol_list_offers</code></td></tr>
+        <tr><td><code>pristine_sol_list_loans</code></td></tr>
+        <tr><td><code>pristine_sol_get_loan</code></td></tr>
+        <tr><td><code>pristine_sol_get_fees</code></td></tr>
+        <tr><td><code>pristine_sol_get_rate</code></td></tr>
+        <tr><td><code>pristine_sol_get_profile</code></td></tr>
+        <tr><td><code>pristine_sol_create_vault</code></td></tr>
+        <tr><td><code>pristine_sol_deposit</code></td></tr>
+        <tr><td><code>pristine_sol_post_offer</code></td></tr>
+        <tr><td><code>pristine_sol_fund_offer</code></td></tr>
+        <tr><td><code>pristine_sol_repay</code></td></tr>
+        <tr><td><code>pristine_sol_transfer_claim</code></td></tr>
+        <tr><td><code>pristine_sol_surrender</code></td></tr>
+        <tr><td><code>pristine_sol_link_instagram</code></td></tr>
+        <tr><td><code>pristine_sol_unlink_instagram</code></td></tr>
+      </tbody>
+    </table>
+    <p class="note">Server and run instructions live in the repo under <code>mcp/</code>.</p>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap footer-inner">
+    <span>Pristine Sol — on Solana.</span>
+    <a href="https://pristine-cash.vercel.app">Pristine Cash — the Ethereum sibling</a>
+    <a href="terms.html">Terms</a>
+    <a href="docs.html">Developers</a>
+    <a href="https://github.com/jamesthompson1111/pristine-sol">Code</a>
+  </div>
+</footer>
+
+</body>
+</html>
