@@ -1,0 +1,1 @@
+{"bin":{"pristine-sol-mcp":"src/server.js"},"dependencies":{"@modelcontextprotocol/sdk":"^1.25.1","@solana/web3.js":"^1.98.2"},"description":"MCP server exposing the Pristine Sol protocol (Solana devnet) to AI agents over stdio.","engines":{"node":">=20"},"name":"pristine-sol-mcp","private":true,"scripts":{"start":"node src/server.js"},"type":"module","version":"0.1.0"}

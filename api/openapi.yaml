@@ -1,0 +1,176 @@
+openapi: 3.1.0
+info:
+  title: Pristine Sol API
+  version: 0.1.0
+  description: >
+    REST API over the deployed Pristine Sol program on Solana devnet.
+    Reads live state and builds unsigned transactions; never custodies keys.
+    Program 3saBUgv18krHGNgKE149rBLemQp1c5YgeRUx9NjfuSuN.
+servers:
+  - url: http://localhost:4021
+paths:
+  /health:
+    get:
+      summary: Liveness check
+      responses: { "200": { description: OK } }
+  /protocol:
+    get:
+      summary: Protocol state (authority, fee recipient, validator, fees, adapter)
+      responses: { "200": { description: Protocol info } }
+  /fees:
+    get:
+      summary: The clean fee stack and its hard maximums
+      responses: { "200": { description: Fee parameters } }
+  /rates/{mint}:
+    get:
+      summary: Mock adapter rate account for a mint (devnet; mainnet route is Jupiter)
+      parameters:
+        - { name: mint, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Rate info }, "400": { description: No rate set } }
+  /vaults:
+    get:
+      summary: List all vaults with balances and reputation counters
+      responses: { "200": { description: Vault list } }
+  /vaults/{address}:
+    get:
+      summary: Vault detail including stake positions and reputation record
+      parameters:
+        - { name: address, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Vault detail }, "400": { description: Vault not found } }
+  /vaults/{address}/offers:
+    get:
+      summary: List a vault's borrower-posted offers
+      parameters:
+        - { name: address, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Offer list } }
+  /vaults/{address}/loans:
+    get:
+      summary: List a vault's loans (claims)
+      parameters:
+        - { name: address, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Loan list } }
+  /vaults/{address}/loans/{loanId}:
+    get:
+      summary: One loan
+      parameters:
+        - { name: address, in: path, required: true, schema: { type: string } }
+        - { name: loanId, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      responses: { "200": { description: Loan detail }, "400": { description: Loan not found } }
+  /tx/create-vault:
+    post:
+      summary: Build an unsigned createVault transaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [borrower]
+              properties:
+                borrower: { type: string }
+                execute: { type: boolean, default: false }
+      responses: { "200": { description: Unsigned transaction payload } }
+  /tx/deposit:
+    post:
+      summary: Build an unsigned deposit transaction (auto-stakes whole 1-SOL tranches)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [borrower, amountSol]
+              properties:
+                borrower: { type: string }
+                amountSol: { type: string, example: "2.5" }
+                execute: { type: boolean, default: false }
+      responses: { "200": { description: Unsigned transaction payload } }
+  /tx/post-offer:
+    post:
+      summary: Build an unsigned postOffer transaction (borrower-set four-field terms)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [borrower, currencyMint, amount, rateBps, lockoutYears]
+              properties:
+                borrower: { type: string }
+                currencyMint: { type: string }
+                amount: { type: string, description: Token base units }
+                rateBps: { type: integer, minimum: 0, maximum: 10000 }
+                lockoutYears: { type: integer, minimum: 0, maximum: 100 }
+                expiresAt: { type: integer, minimum: 0, default: 0 }
+                execute: { type: boolean, default: false }
+      responses: { "200": { description: Unsigned transaction payload } }
+  /tx/fund-offer:
+    post:
+      summary: Build an unsigned fundOffer transaction (lender funds borrower-posted terms as-is)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vault, offerId, lender]
+              properties:
+                vault: { type: string }
+                offerId: { type: integer, minimum: 0 }
+                lender: { type: string }
+                lenderToken: { type: string }
+                borrowerToken: { type: string }
+                feeToken: { type: string }
+                execute: { type: boolean, default: false }
+      responses: { "200": { description: Unsigned transaction payload } }
+  /tx/repay:
+    post:
+      summary: Build an unsigned repay transaction (interest first, then principal)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vault, loanId, payer, amount]
+              properties:
+                vault: { type: string }
+                loanId: { type: integer, minimum: 0 }
+                payer: { type: string }
+                amount: { type: string, description: Token base units }
+                execute: { type: boolean, default: false }
+      responses: { "200": { description: Unsigned transaction payload } }
+  /tx/transfer-claim:
+    post:
+      summary: Build an unsigned transferClaim transaction (0.5% haircut into a same-rank fee claim)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vault, loanId, holder, newHolder]
+              properties:
+                vault: { type: string }
+                loanId: { type: integer, minimum: 0 }
+                holder: { type: string }
+                newHolder: { type: string }
+                execute: { type: boolean, default: false }
+      responses: { "200": { description: Unsigned transaction payload } }
+  /tx/surrender:
+    post:
+      summary: Build an unsigned surrenderClaim transaction (enforcement; senior-first waterfall)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vault, loanId, holder]
+              properties:
+                vault: { type: string }
+                loanId: { type: integer, minimum: 0 }
+                holder: { type: string }
+                ask: { type: string, description: Token base units; "0" or omitted = full claim }
+                execute: { type: boolean, default: false }
+      responses: { "200": { description: Unsigned transaction payload } }
