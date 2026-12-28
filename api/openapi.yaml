@@ -5,7 +5,7 @@ info:
   description: >
     REST API over the deployed Pristine Sol program on Solana devnet.
     Reads live state and builds unsigned transactions; never custodies keys.
-    Program 3saBUgv18krHGNgKE149rBLemQp1c5YgeRUx9NjfuSuN.
+    Program 4RTtL79xZ26A9RW1cDDngj89XuhZL6Zrw5MLJU9HxKgu.
 
     Borrower profiles (the /profile paths) are an OFF-CHAIN layer beside the
     on-chain reputation counters: optional social links (Instagram first),
@@ -21,7 +21,7 @@ info:
     accepted there. Without IG_APP_ID / IG_APP_SECRET / IG_REDIRECT_URI /
     API_SESSION_SECRET configured, the /auth/* endpoints return 503.
 servers:
-  - url: https://pristine-sol.147-182-162-151.sslip.io
+  - url: https://sol-api.pristine.cash
     description: Production (public read API)
   - url: http://localhost:4021
     description: Local
@@ -208,7 +208,7 @@ paths:
       responses: { "200": { description: Unsigned transaction payload } }
   /tx/transfer-claim:
     post:
-      summary: Build an unsigned transferClaim transaction (0.5% haircut into a same-rank fee claim)
+      summary: Build an unsigned transferClaim transaction (free — the claim moves whole, no fee taken)
       requestBody:
         required: true
         content:
