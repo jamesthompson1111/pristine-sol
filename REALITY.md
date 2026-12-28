@@ -1255,3 +1255,25 @@ live devnet program. Same program id
   `burn-deployment.json`, `burn-smoke-borrower.json`,
   `burn-smoke-borrower2.json`. Repo-side, this section's REALITY.md
   update joins the Dec 28 push bundle; no other repo files changed.
+
+## Hero line swap (Dec 28, 2026)
+
+- **Hero canon changed (Jim's pick, Dec 28 06:16):** the index-page
+  hero is now "Your SOL, your terms, your timeline. Collateral is
+  never sold because a price moved — enforcement waits for the date
+  you set." It replaces "No price-triggered liquidations. The only
+  sale is the one you agreed to, on the date you set." — that older
+  sentence remains in force as a rule statement where it appears in
+  docs/terms copy; only the hero occurrence changed.
+- `web/index.html` hero paragraph replaced; `web/i18n.js`
+  `hero.line.sol` and `hero.line.cash` entries replaced in all 24
+  languages with faithful translations of the new line (keys are
+  named keys, unchanged). Verified per-entry against the prior
+  values before replacement; 48 of 48 entries swapped in the file.
+- **Deployed:** Vercel `pristine-sol` production deployment
+  `dpl_4w98fMKzQ7B6yaVXofg3GiUb1szi` (READY; bare file names only).
+  Live-verified on https://sol.pristine.cash: EN hero serves the
+  new line; the live `i18n.js` apply() renders the new line in ES
+  and in AR (with `dir=rtl`).
+- **Files changed (add to the Dec 28 push bundle):**
+  `web/index.html`, `web/i18n.js`, `REALITY.md`. No GitHub push made.

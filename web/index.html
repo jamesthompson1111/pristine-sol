@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pristine Sol — It's your money.</title>
-<meta name="description" content="Perpetual credit against native SOL on Solana. No price-triggered liquidations. The only sale is the one you agreed to, on the date you set.">
+<title data-i18n="meta.index.title">Pristine Sol — It's your money.</title>
+<meta name="description" data-i18n-content="meta.index.desc.sol" content="Perpetual credit against native SOL on Solana. No price-triggered liquidations. The only sale is the one you agreed to, on the date you set.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
+<script src="i18n.js"></script>
 </head>
 <body>
 
@@ -14,12 +15,15 @@
   <div class="topbar-inner">
     <a class="wordmark" href="index.html">Pristine <span>Sol</span></a>
     <nav>
-      <a href="#how">How it works</a>
-      <a href="#fees">Fees</a>
-      <a href="#rep">Rep</a>
-      <a href="#lenders">Lenders</a>
-      <a href="#status">Status</a>
+      <a href="#how" data-i18n="nav.how">How it works</a>
+      <a href="#fees" data-i18n="nav.fees">Fees</a>
+      <a href="#rep" data-i18n="nav.rep">Rep</a>
+      <a href="#lenders" data-i18n="nav.lenders">Lenders</a>
+      <a href="#status" data-i18n="nav.status">Status</a>
+      <a href="loans.html" data-i18n="nav.loans">Loans</a>
+      <a href="docs.html" data-i18n="nav.dev">Developers</a>
     </nav>
+    <select id="langSwitch" class="lang-switch" aria-label="Language"></select>
   </div>
 </header>
 
@@ -27,120 +31,134 @@
 
   <div class="hero">
     <h1>Pristine Sol</h1>
-    <p class="tagline">It's your money.</p>
-    <p class="hero-line">Perpetual credit against native SOL on Solana. No price-triggered liquidations. The only sale is the one you agreed to, on the date you set.</p>
+    <p class="tagline" data-i18n="hero.tagline">It's your money.</p>
+    <p class="hero-line" data-i18n="hero.line.sol">Your SOL, your terms, your timeline. Collateral is never sold because a price moved — enforcement waits for the date you set.</p>
     <div class="hero-links">
-      <a class="btn btn-primary" href="#how">How it works</a>
-      <a class="btn" href="#status">Status</a>
+      <a class="btn btn-primary" href="#how" data-i18n="nav.how">How it works</a>
+      <a class="btn" href="#status" data-i18n="nav.status">Status</a>
     </div>
   </div>
 
-  <section aria-label="What it is">
+  <section data-i18n-aria="aria.what" aria-label="What it is">
     <div class="blocks">
       <div>
-        <h3>Your SOL stays yours</h3>
-        <p>Collateral is never sold because a price moved. There is no price-triggered liquidation engine.</p>
+        <h3 data-i18n="block.stays.h">Your SOL stays yours</h3>
+        <p data-i18n="block.stays.p">Collateral is never sold because a price moved. There is no price-triggered liquidation engine.</p>
       </div>
       <div>
-        <h3>Loans are perpetual</h3>
-        <p>One date, set by you: the lockout. Nothing can be called before it. No margin call. Repay when you choose.</p>
+        <h3 data-i18n="block.perp.h">Loans are perpetual</h3>
+        <p data-i18n="block.perp.p">One date, set by you: the lockout. Nothing can be called before it. No margin call. Repay when you choose.</p>
       </div>
       <div>
-        <h3>The borrower sets the terms</h3>
-        <p>Currency, amount, rate, lockout years. Lenders fund them or pass.</p>
+        <h3 data-i18n="block.terms.h">The borrower sets the terms</h3>
+        <p data-i18n="block.terms.p">Currency, amount, rate, lockout years. Lenders fund them or pass.</p>
       </div>
     </div>
   </section>
 
   <section id="how">
-    <h2>How it works</h2>
+    <h2 data-i18n="how.h">How it works</h2>
     <ol class="steps">
       <li>
-        <span class="step-num">01</span>
+        <span class="step-num">1</span>
         <div>
-          <h3>Deposit SOL</h3>
-          <p>A borrower opens a vault and deposits native SOL. Collateral is automatically staked on Solana.</p>
+          <h3 data-i18n="step1.h">Deposit SOL</h3>
+          <p data-i18n="step1.p">Open a vault. Your SOL is staked automatically.</p>
         </div>
       </li>
       <li>
-        <span class="step-num">02</span>
+        <span class="step-num">2</span>
         <div>
-          <h3>Post the terms</h3>
-          <p>The borrower sets the currency, amount, rate and lockout years. Those are the terms.</p>
+          <h3 data-i18n="step2.h">Post terms, get funded</h3>
+          <p data-i18n="step2.p.sol">You set the terms: currency, amount, rate, lockout. Lenders fund them as posted, or pass.</p>
         </div>
       </li>
       <li>
-        <span class="step-num">03</span>
+        <span class="step-num">3</span>
         <div>
-          <h3>Lenders fund or pass</h3>
-          <p>Funding creates a transferable claim. Payments go to whoever holds it.</p>
+          <h3 data-i18n="step3.h">Lenders hold the claim</h3>
+          <p data-i18n="step3.p">Funding mints the NFT to the lender. Payments follow the holder. It transfers whole, free.</p>
         </div>
       </li>
       <li>
-        <span class="step-num">04</span>
+        <span class="step-num">4</span>
         <div>
-          <h3>Surrender to enforce</h3>
-          <p>After that loan's lockout, the holder may surrender the claim. The waterfall pays senior claims first.</p>
+          <h3 data-i18n="step4.h">Repay any time</h3>
+          <p data-i18n="step4.p">Repay the loan any time — in kind, or by selling collateral on Jupiter.</p>
+        </div>
+      </li>
+      <li>
+        <span class="step-num">5</span>
+        <div>
+          <h3 data-i18n="step5.h">Enforcement is the lender's call</h3>
+          <p data-i18n="step5.p">After the lockout, the lender may call the loan by selling the collateral on Jupiter — or let it ride. Proceeds are applied to loans in order — first in time, first paid.</p>
         </div>
       </li>
     </ol>
   </section>
 
   <section id="fees">
-    <h2>Fees</h2>
-    <p class="muted">Half a percent to open, a tenth a year, half a percent when a claim changes hands, ten percent of the staking yield. Nothing else.</p>
+    <h2 data-i18n="fees.h">Fees</h2>
+    <p data-i18n="fees.intro">We don't manage anything — everything is automated by smart contract. The one ability we keep is to lower the fees. They can never go up.</p>
+    <p class="muted" data-i18n="fees.summary">Half a percent to open, a tenth a year, ten percent of the staking yield. Nothing else.</p>
     <table>
       <thead>
-        <tr><th scope="col">Fee</th><th scope="col">Rate</th></tr>
+        <tr><th scope="col" data-i18n="fees.col.fee">Fee</th><th scope="col" data-i18n="fees.col.rate">Rate</th></tr>
       </thead>
       <tbody>
-        <tr><td>Origination</td><td class="value">0.5%</td></tr>
-        <tr><td>Servicing</td><td class="value">0.1% per year</td></tr>
-        <tr><td>Claim transfer</td><td class="value">0.5%</td></tr>
-        <tr><td>Staking yield</td><td class="value">10%</td></tr>
+        <tr><td data-i18n="fees.origination">Origination</td><td class="value">0.5%</td></tr>
+        <tr><td data-i18n="fees.servicing">Servicing</td><td class="value" data-i18n="fees.rate.servicing">0.1% per year</td></tr>
+        <tr><td data-i18n="fees.staking">Staking yield</td><td class="value">10%</td></tr>
       </tbody>
     </table>
-    <p class="table-note">These are maximums, set in the program. <strong>Fees can only go down.</strong></p>
-    <p class="table-note">One fee comes out of the collateral: servicing, a tenth a year, taken in SOL. Every other fee is paid on top — your collateral is otherwise untouched.</p>
+    <p class="table-note" data-i18n-html="fees.max.sol">These are maximums, set in the program. <strong>Fees can only go down.</strong></p>
+    <p class="table-note" data-i18n="fees.netting.sol">Origination comes out of the funding — half a percent, taken as the loan funds. Only servicing comes out of the collateral: a tenth a year, in SOL.</p>
   </section>
 
   <section id="rep">
-    <h2>Rep</h2>
+    <h2 data-i18n="rep.h">Rep</h2>
     <div class="proof-item">
-      <h3>Repayment is public</h3>
-      <p>All repayments are public, so the borrower can gain rep. The record is the underwriting.</p>
+      <h3 data-i18n="rep1.h">Repayment is public</h3>
+      <p data-i18n="rep1.p">All repayments are public, so the borrower can gain rep.</p>
     </div>
     <div class="proof-item">
-      <h3>Rep earns room</h3>
-      <p>A proven borrower can borrow beyond the market value of their SOL. Their history does what a credit check cannot.</p>
+      <h3 data-i18n="rep2.h">Rep earns room</h3>
+      <p data-i18n="rep2.p">A proven borrower can borrow beyond the market value of their SOL. Their history does what a credit check cannot.</p>
     </div>
     <div class="proof-item">
-      <h3>Put a name to it</h3>
-      <p>Borrowers can optionally link their Instagram to their profile, so their identity stands behind their repayment record. Once linked, they can sign in with Instagram — the wallet still signs anything that moves money.</p>
+      <h3 data-i18n="block.name.h">Put a name to it</h3>
+      <p data-i18n="block.name.p">Borrowers can optionally link their Instagram to their profile, so their identity stands behind their repayment record. Once linked, they can sign in with Instagram — the wallet still signs anything that moves money.</p>
     </div>
   </section>
 
   <section id="lenders">
-    <h2>For lenders</h2>
-    <p class="muted">Lenders fund because of the lockout, paradoxically. It turns a loan into a priced term, gives appreciating collateral time to work, and selects for patient capital.</p>
-    <p class="closing">"It self-selects for lenders that value Pristine Sol."</p>
+    <h2 data-i18n="lenders.h">For lenders</h2>
+    <p class="muted" data-i18n="lenders.p">Lenders fund because of the lockout, paradoxically. It turns a loan into a priced term, gives appreciating collateral time to work, and selects for patient capital.</p>
+    <p class="closing" data-i18n="lenders.closing">"It self-selects for lenders that value Pristine Sol."</p>
   </section>
 
   <section id="status">
-    <span class="badge">In development</span>
-    <h2>Status</h2>
-    <p class="muted">In development — Solana devnet next. Mainnet follows the soak.</p>
+    <span class="badge" data-i18n="status.badge">Devnet</span>
+    <h2 data-i18n="status.h">Status</h2>
+    <p class="muted" data-i18n-html="status.p.sol">Live on Solana devnet — program <code>4RTtL79xZ26A9RW1cDDngj89XuhZL6Zrw5MLJU9HxKgu</code>, the current panel-fixed generation, with demo vault <code>AUgGAvF2sBMW1HetzwzeKa8tvaAdndPRrZvZo24vJAdj</code> and a smoke loan running. Test tokens only, no real funds. No mainnet deployment. (The earlier devnet program <code>3saBUgv18krHGNgKE149rBLemQp1c5YgeRUx9NjfuSuN</code> remains on-chain, untouched.)</p>
+  </section>
+
+  <section id="connect">
+    <p class="muted" data-i18n="connect.keylabel">Public read API key</p>
+<pre><code>pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4</code></pre>
+    <p><a class="btn btn-primary" href="docs.html#agents" data-i18n="connect.btn">Agents connect</a></p>
   </section>
 
 </main>
 
 <footer>
   <div class="wrap footer-inner">
-    <span>Pristine Sol — on Solana.</span>
-    <a href="https://pristine-cash.vercel.app">Pristine Cash — the Ethereum sibling</a>
-    <a href="terms.html">Terms</a>
-    <a href="docs.html">Developers</a>
-    <a href="https://github.com/jamesthompson1111/pristine-sol">Code</a>
+    <span data-i18n="foot.left.sol">Pristine Sol — on Solana.</span>
+    <a href="https://pristine-cash.vercel.app" data-i18n="foot.sibling">Pristine Cash — the Ethereum sibling</a>
+    <a href="loans.html" data-i18n="nav.loans">Loans</a>
+    <a href="terms.html" data-i18n="foot.terms">Terms</a>
+    <a href="docs.html" data-i18n="nav.dev">Developers</a>
+    <a href="https://github.com/jamesthompson1111/pristine-sol" data-i18n="foot.code">Code</a>
   </div>
 </footer>
 
