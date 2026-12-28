@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="meta.loans.title">Loans — Pristine Sol</title>
+<meta name="description" content="Open offers and loans on Pristine Sol. Lend and borrow against SOL.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="i18n.js"></script>
+<style>
+  .walletbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding-top: 28px; }
+  .wallet-addr { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: var(--muted); }
+  button.btn { background: none; cursor: pointer; font-family: inherit; color: var(--text); }
+  button.btn:disabled { opacity: 0.45; cursor: default; }
+  button.btn:disabled:hover { border-color: var(--rule); color: var(--text); }
+  button.btn-primary:disabled:hover { background: none; border-color: var(--accent); color: var(--accent); }
+  .status-line { min-height: 24px; color: var(--muted); font-size: 15px; margin-top: 14px; word-break: break-word; }
+  .status-line:empty { margin-top: 0; min-height: 0; }
+  .form-grid { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin: 18px 0 6px; }
+  .field label { display: block; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); font-weight: 600; margin-bottom: 6px; }
+  .field input, .field select { background: var(--surface); border: 1px solid var(--rule); color: var(--text); padding: 10px 12px; font-size: 14px; font-family: inherit; width: 150px; }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--accent); }
+  .kv { color: var(--muted); font-size: 16px; margin-bottom: 4px; }
+  .kv strong { color: var(--text); font-weight: 500; }
+  .subhead { font-size: 15px; font-weight: 600; margin: 30px 0 4px; }
+  .repay-cell { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+  .repay-cell input { background: var(--surface); border: 1px solid var(--rule); color: var(--text); padding: 8px 10px; font-size: 13px; font-family: inherit; width: 100px; }
+  .repay-cell input:focus { outline: none; border-color: var(--accent); }
+  td .sub { display: block; color: var(--faint); font-size: 12px; }
+</style>
+<script src="https://unpkg.com/@solana/web3.js@1.95.3/lib/index.iife.min.js"></script>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="wordmark" href="index.html">Pristine <span>Sol</span></a>
+    <nav>
+      <a href="index.html#how" data-i18n="nav.how">How it works</a>
+      <a href="index.html#fees" data-i18n="nav.fees">Fees</a>
+      <a href="index.html#rep" data-i18n="nav.rep">Rep</a>
+      <a href="index.html#lenders" data-i18n="nav.lenders">Lenders</a>
+      <a href="index.html#status" data-i18n="nav.status">Status</a>
+      <a href="loans.html" data-i18n="nav.loans">Loans</a>
+      <a href="docs.html" data-i18n="nav.dev">Developers</a>
+    </nav>
+    <select id="langSwitch" class="lang-switch" aria-label="Language"></select>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div class="walletbar">
+    <span class="badge" style="margin-bottom:0" data-i18n="loans.badge.sol">Devnet — test tokens, no real funds</span>
+    <span>
+      <span class="wallet-addr" id="walletAddr"></span>
+      <button class="btn" id="connectBtn" type="button" data-i18n="loans.connect">Connect wallet</button>
+    </span>
+  </div>
+  <p class="status-line" id="status" role="status"></p>
+
+  <div class="page-head">
+    <h1 data-i18n="loans.h1">Loans</h1>
+    <p data-i18n="loans.sub">Open offers from borrowers, and every loan they became. Fund an offer, or open a vault and post your own terms.</p>
+  </div>
+
+  <section data-i18n-aria="loans.offers.h" aria-label="Open offers">
+    <h2 data-i18n="loans.offers.h">Open offers</h2>
+    <div id="offers"><p class="muted" data-i18n="loans.loading">Loading…</p></div>
+  </section>
+
+  <section data-i18n-aria="loans.loans.h" aria-label="Loans">
+    <h2 data-i18n="loans.loans.h">Loans</h2>
+    <div id="loans"><p class="muted" data-i18n="loans.loading">Loading…</p></div>
+  </section>
+
+  <section id="yoursSection" data-i18n-aria="loans.yours.h" aria-label="Your vault" hidden>
+    <h2 data-i18n="loans.yours.h">Your vault</h2>
+    <div id="yours"></div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap footer-inner">
+    <span data-i18n="foot.left.sol">Pristine Sol — on Solana.</span>
+    <a href="loans.html" data-i18n="nav.loans">Loans</a>
+    <a href="terms.html" data-i18n="foot.terms">Terms</a>
+    <a href="docs.html" data-i18n="nav.dev">Developers</a>
+    <a href="https://github.com/jamesthompson1111/pristine-sol" data-i18n="foot.code">Code</a>
+  </div>
+</footer>
+
+<script>
+"use strict";
+const API = "https://sol-api.pristine.cash";
+const KEY = "pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4";
+const DEMO_MINT = "CHFmZ35RcCSKH2pfJ8v1aoTn1NnTmDSfWMvXaPvvhpgn";
+const DEMO_DECIMALS = 6;
+
+const $ = (id) => document.getElementById(id);
+const statusEl = $("status");
+function setStatus(msg) { statusEl.textContent = msg || ""; }
+function short(a) { return a ? a.slice(0, 4) + "…" + a.slice(-4) : "—"; }
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function statusText(s) { const k = "status." + String(s).toLowerCase(); const v = t(k); return v === k ? s : v; }
+function ratePct(bps) { return (Number(bps) / 100).toFixed(2).replace(/\.?0+$/, "") + "%"; }
+function mintLabel(mint) { return mint === DEMO_MINT ? "tUSD" : short(mint); }
+function parseUnits(str, decimals) {
+  const parts = String(str).trim().split(".");
+  const i = parts[0] || "0";
+  const f = ((parts[1] || "") + "0".repeat(decimals)).slice(0, decimals);
+  return BigInt(i) * 10n ** BigInt(decimals) + BigInt(f || "0");
+}
+function fmtUnits(v, decimals) {
+  const s = BigInt(v).toString().padStart(decimals + 1, "0");
+  const i = s.slice(0, s.length - decimals);
+  const f = s.slice(s.length - decimals).replace(/0+$/, "");
+  return f ? i + "." + f : i;
+}
+
+async function apiGet(path) {
+  const r = await fetch(API + path, { headers: { "x-api-key": KEY } });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+async function apiPost(path, body) {
+  const r = await fetch(API + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+
+// ---- board data -------------------------------------------------------------
+let vaultsCache = [];
+
+async function loadBoard() {
+  try {
+    const vaults = await apiGet("/vaults");
+    vaultsCache = vaults;
+    const offerRows = [];
+    const loanRows = [];
+    for (const v of vaults) {
+      const [offers, loans] = await Promise.all([
+        apiGet("/vaults/" + v.address + "/offers").catch(() => []),
+        apiGet("/vaults/" + v.address + "/loans").catch(() => []),
+      ]);
+      for (const o of offers) if (o.open) offerRows.push({ vault: v, offer: o });
+      for (const l of loans) loanRows.push({ vault: v, loan: l });
+    }
+    renderOffers(offerRows);
+    renderLoans(loanRows);
+    if (account) loadYours();
+  } catch (e) {
+    $("offers").innerHTML = '<p class="muted">' + t("loans.loadfail.offers") + '</p>';
+    $("loans").innerHTML = '<p class="muted">' + t("loans.loadfail.loans") + '</p>';
+    setStatus(e.message);
+  }
+}
+
+function renderOffers(rows) {
+  const el = $("offers");
+  if (!rows.length) { el.innerHTML = '<p class="muted">' + t("loans.none.offers") + '</p>'; return; }
+  let h = "<table><thead><tr><th>" + t("col.amount") + "</th><th>" + t("col.rate") + "</th><th>" + t("col.lockout") + "</th><th>" + t("col.borrower") + "</th><th>" + t("col.rep") + "</th><th></th></tr></thead><tbody>";
+  rows.forEach((r, i) => {
+    const o = r.offer;
+    const v = r.vault;
+    h += "<tr><td class=\"value\">" + esc(o.amountFormatted) + " " + esc(mintLabel(o.currencyMint)) + "</td>" +
+      "<td>" + ratePct(o.rateBps) + "</td>" +
+      "<td>" + esc(t("loans.yr", { n: o.lockoutYears })) + "</td>" +
+      "<td><span class=\"addr\">" + esc(short(v.borrower)) + "</span><span class=\"sub\">" + esc(t("loans.vaultsub", { addr: short(v.address) })) + "</span></td>" +
+      "<td>" + esc(t("loans.reptext", { taken: v.loansTaken, repaid: v.loansFullyRepaid })) + "</td>" +
+      "<td><button class=\"btn btn-primary\" type=\"button\" data-fund=\"" + i + "\">" + t("loans.fund") + "</button></td></tr>";
+  });
+  h += "</tbody></table>";
+  el.innerHTML = h;
+  el.querySelectorAll("[data-fund]").forEach((b) => b.addEventListener("click", () => fundOffer(rows[Number(b.dataset.fund)], b)));
+}
+
+function renderLoans(rows) {
+  const el = $("loans");
+  if (!rows.length) { el.innerHTML = '<p class="muted">' + t("loans.none.loans") + '</p>'; return; }
+  let h = "<table><thead><tr><th>" + t("col.principal") + "</th><th>" + t("col.rate") + "</th><th>" + t("col.status") + "</th><th>" + t("col.holder") + "</th><th>" + t("col.vault") + "</th></tr></thead><tbody>";
+  for (const r of rows) {
+    const l = r.loan;
+    let status = statusText(l.status);
+    if (l.status === "Active" && Number(l.unlockTime) > Number(l.fundedAt)) status += " · " + t("loans.lockeduntil", { date: new Date(Number(l.unlockTime) * 1000).toLocaleDateString(window.I18N_LANG || undefined) });
+    h += "<tr><td class=\"value\">" + esc(l.principalFormatted) + " " + esc(mintLabel(l.currencyMint)) + "</td>" +
+      "<td>" + ratePct(l.rateBps) + "</td>" +
+      "<td>" + esc(status) + "</td>" +
+      "<td><span class=\"addr\">" + esc(short(l.holder)) + "</span></td>" +
+      "<td><span class=\"addr\">" + esc(short(r.vault.address)) + "</span></td></tr>";
+  }
+  h += "</tbody></table>";
+  el.innerHTML = h;
+}
+
+// ---- wallet -------------------------------------------------------------------
+let account = null;
+const provider = () => window.solana;
+const hasWallet = () => !!provider() && typeof provider().connect === "function";
+const connection = () => new solanaWeb3.Connection("https://api.devnet.solana.com", "confirmed");
+
+async function ensureWallet() {
+  if (!hasWallet()) { setStatus(t("msg.nowallet.sol")); return false; }
+  if (typeof solanaWeb3 === "undefined") { setStatus(t("msg.libfail")); return false; }
+  if (account) return true;
+  try {
+    const resp = await provider().connect();
+    account = (resp.publicKey || provider().publicKey).toString();
+    renderWallet();
+    loadYours();
+    return true;
+  } catch (e) { setStatus(e.message || t("msg.wfail")); return false; }
+}
+
+function renderWallet() {
+  if (account) {
+    $("walletAddr").textContent = short(account);
+    $("connectBtn").textContent = t("loans.connected");
+    $("yoursSection").hidden = false;
+  } else if (!hasWallet()) {
+    $("connectBtn").textContent = t("loans.nowallet");
+    $("connectBtn").disabled = true;
+  }
+}
+
+async function sendBuilt(payload) {
+  const bytes = Uint8Array.from(atob(payload.transaction), (c) => c.charCodeAt(0));
+  const tx = solanaWeb3.Transaction.from(bytes);
+  const result = await provider().signAndSendTransaction(tx);
+  const signature = typeof result === "string" ? result : result.signature;
+  await connection().confirmTransaction(signature, "confirmed");
+  return signature;
+}
+
+async function busy(btn, fn) {
+  const label = btn.textContent;
+  btn.disabled = true;
+  try { await fn(); } catch (e) { setStatus((e && e.message ? e.message : String(e)).slice(0, 300)); }
+  btn.disabled = false;
+  btn.textContent = label;
+}
+
+async function fundOffer(row, btn) {
+  if (!(await ensureWallet())) return;
+  busy(btn, async () => {
+    setStatus(t("msg.building"));
+    const payload = await apiPost("/tx/fund-offer", { vault: row.vault.address, offerId: row.offer.offerId, lender: account });
+    const sig = await sendBuilt(payload);
+    setStatus(t("msg.funded.sol", { sig }));
+    loadBoard(); loadYours();
+  });
+}
+
+// ---- your vault -----------------------------------------------------------------
+async function loadYours() {
+  if (!account) return;
+  const el = $("yours");
+  if (!vaultsCache.length) { try { vaultsCache = await apiGet("/vaults"); } catch (e) { /* board load reports it */ } }
+  const mine = vaultsCache.find((v) => v.borrower === account);
+  if (!mine) {
+    el.innerHTML = '<p class="muted">' + t("yours.novault") + '</p>' +
+      '<div class="form-grid"><button class="btn btn-primary" type="button" id="createVaultBtn">' + t("yours.openvault") + '</button></div>';
+    $("createVaultBtn").addEventListener("click", (e) => busy(e.target, async () => {
+      const payload = await apiPost("/tx/create-vault", { borrower: account });
+      const sig = await sendBuilt(payload);
+      setStatus(t("msg.vaultopen.sol", { sig }));
+      vaultsCache = await apiGet("/vaults");
+      loadYours(); loadBoard();
+    }));
+    return;
+  }
+  const loans = await apiGet("/vaults/" + mine.address + "/loans").catch(() => []);
+  let h = "";
+  h += '<p class="kv">' + t("yours.vault") + ' <strong class="addr">' + esc(mine.address) + '</strong></p>';
+  h += '<p class="kv">' + t("yours.collateral") + ' <strong>' + esc(mine.liquidSol) + ' SOL ' + t("yours.liquid") + '</strong> · ' + esc(fmtUnits(mine.stakedLamports, 9)) + ' SOL ' + t("yours.staked") + '</p>';
+  h += '<p class="subhead">' + t("yours.deposit.h") + '</p>';
+  h += '<div class="form-grid"><span class="field"><label for="depAmt">' + t("f.sol") + '</label><input id="depAmt" type="text" inputmode="decimal" placeholder="1"></span>' +
+    '<button class="btn" type="button" id="depositBtn">' + t("btn.deposit") + '</button></div>';
+  h += '<p class="subhead">' + t("yours.post.h") + '</p>';
+  h += '<div class="form-grid">' +
+    '<span class="field"><label for="offAmt">' + t("f.amount.tusd") + '</label><input id="offAmt" type="text" inputmode="decimal" placeholder="100"></span>' +
+    '<span class="field"><label for="offRate">' + t("f.rate") + '</label><input id="offRate" type="text" inputmode="decimal" placeholder="5"></span>' +
+    '<span class="field"><label for="offLock">' + t("f.lockout") + '</label><input id="offLock" type="text" inputmode="numeric" placeholder="1"></span>' +
+    '<button class="btn" type="button" id="postOfferBtn">' + t("btn.postoffer") + '</button></div>';
+  const active = loans.filter((l) => l.status === "Active");
+  h += '<p class="subhead">' + t("yours.loans.h") + '</p>';
+  if (!active.length) h += '<p class="muted">' + t("yours.noloans") + '</p>';
+  else {
+    h += "<table><thead><tr><th>" + t("col.debt") + "</th><th>" + t("col.rate") + "</th><th>" + t("col.status") + "</th><th></th></tr></thead><tbody>";
+    for (const l of active) {
+      h += "<tr><td class=\"value\">" + esc(l.debtFormatted) + " " + esc(mintLabel(l.currencyMint)) + "</td><td>" + ratePct(l.rateBps) + "</td><td>" + t("status.active") + "</td>" +
+        '<td><span class="repay-cell"><input type="text" inputmode="decimal" value="' + esc(l.debtFormatted) + '" data-repay-amt="' + l.loanId + '"><button class="btn" type="button" data-repay="' + l.loanId + '">' + t("btn.repay") + '</button></span></td></tr>';
+    }
+    h += "</tbody></table>";
+  }
+  el.innerHTML = h;
+
+  $("depositBtn").addEventListener("click", (e) => busy(e.target, async () => {
+    const payload = await apiPost("/tx/deposit", { borrower: account, amountSol: $("depAmt").value });
+    const sig = await sendBuilt(payload);
+    setStatus(t("msg.deposited.sol", { sig }));
+    vaultsCache = await apiGet("/vaults");
+    loadYours(); loadBoard();
+  }));
+  $("postOfferBtn").addEventListener("click", (e) => busy(e.target, async () => {
+    const payload = await apiPost("/tx/post-offer", {
+      borrower: account,
+      currencyMint: DEMO_MINT,
+      amount: parseUnits($("offAmt").value, DEMO_DECIMALS).toString(),
+      rateBps: Math.round(parseFloat($("offRate").value || "0") * 100),
+      lockoutYears: parseInt($("offLock").value || "0", 10),
+      expiresAt: 0,
+    });
+    const sig = await sendBuilt(payload);
+    setStatus(t("msg.offersent.sol", { sig }));
+    loadBoard();
+  }));
+  el.querySelectorAll("[data-repay]").forEach((b) => b.addEventListener("click", () => busy(b, async () => {
+    const loanId = Number(b.dataset.repay);
+    const loan = active.find((l) => l.loanId === loanId);
+    const amtStr = el.querySelector('[data-repay-amt="' + loanId + '"]').value;
+    const payload = await apiPost("/tx/repay", {
+      vault: mine.address,
+      loanId,
+      payer: account,
+      amount: parseUnits(amtStr, loan.currencyDecimals != null ? loan.currencyDecimals : DEMO_DECIMALS).toString(),
+    });
+    const sig = await sendBuilt(payload);
+    setStatus(t("msg.repaid.sol", { sig }));
+    loadYours(); loadBoard();
+  })));
+}
+
+$("connectBtn").addEventListener("click", () => ensureWallet());
+window.__boardRefresh = function () { renderWallet(); loadBoard(); };
+renderWallet();
+loadBoard();
+</script>
+</body>
+</html>

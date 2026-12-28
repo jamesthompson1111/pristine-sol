@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Terms — Pristine Sol</title>
-<meta name="description" content="Terms for using the Pristine Sol site and protocol.">
+<title data-i18n="meta.terms.title">Terms — Pristine Sol</title>
+<meta name="description" data-i18n-content="meta.terms.desc" content="Terms for using the Pristine Sol site and protocol.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
+<script src="i18n.js"></script>
 </head>
 <body>
 
@@ -14,64 +15,70 @@
   <div class="topbar-inner">
     <a class="wordmark" href="index.html">Pristine <span>Sol</span></a>
     <nav>
-      <a href="index.html#how">How it works</a>
-      <a href="index.html#fees">Fees</a>
-      <a href="index.html#rep">Rep</a>
-      <a href="index.html#lenders">Lenders</a>
-      <a href="index.html#status">Status</a>
-      <a href="docs.html">Developers</a>
+      <a href="index.html#how" data-i18n="nav.how">How it works</a>
+      <a href="index.html#fees" data-i18n="nav.fees">Fees</a>
+      <a href="index.html#rep" data-i18n="nav.rep">Rep</a>
+      <a href="index.html#lenders" data-i18n="nav.lenders">Lenders</a>
+      <a href="index.html#status" data-i18n="nav.status">Status</a>
+      <a href="docs.html" data-i18n="nav.dev">Developers</a>
     </nav>
+    <select id="langSwitch" class="lang-switch" aria-label="Language"></select>
   </div>
 </header>
 
 <main class="wrap">
 
   <div class="page-head">
-    <h1>Terms</h1>
-    <p>The short version, in plain language.</p>
+    <h1 data-i18n="terms.h1">Terms</h1>
+    <p data-i18n="terms.sub">The short version, in plain language.</p>
   </div>
 
   <section>
-    <h2>Non-custodial software</h2>
-    <p class="muted">Pristine Sol is non-custodial software. This site is an interface to smart contracts; it never takes possession of your assets. When you use the protocol, you interact with the contracts directly, from your own wallet.</p>
+    <h2 data-i18n="terms.nc.h">Non-custodial software</h2>
+    <p class="muted" data-i18n="terms.nc.p">Pristine Sol is non-custodial software. This site is an interface to smart contracts; it never takes possession of your assets. When you use the protocol, you interact with the contracts directly, from your own wallet.</p>
   </section>
 
   <section>
-    <h2>Your risk</h2>
-    <p class="muted">You use the protocol at your own risk. Smart contracts can contain bugs, markets can move, and collateral can lose value. Nothing here guarantees any outcome.</p>
+    <h2 data-i18n="terms.risk.h">Your risk</h2>
+    <p class="muted" data-i18n="terms.risk.p">You use the protocol at your own risk. Smart contracts can contain bugs, markets can move, and collateral can lose value. Nothing here guarantees any outcome.</p>
   </section>
 
   <section>
-    <h2>Borrowers and lenders</h2>
-    <p class="muted">Borrowers set their own terms — currency, amount, rate, lockout years. Lenders choose whether to fund them. Pristine Sol does not set terms, match parties, pool funds, manage money, or advise either side.</p>
+    <h2 data-i18n="terms.bl.h">Borrowers and lenders</h2>
+    <p class="muted" data-i18n="terms.bl.p">Borrowers set their own terms — currency, amount, rate, lockout years. Lenders choose whether to fund them. Pristine Sol does not set terms, match parties, pool funds, manage money, or advise either side.</p>
   </section>
 
   <section>
-    <h2>Not advice</h2>
-    <p class="muted">Nothing on this site is financial, legal, or investment advice.</p>
+    <h2 data-i18n="terms.advice.h">Not advice</h2>
+    <p class="muted" data-i18n="terms.advice.p">Nothing on this site is financial, legal, or investment advice.</p>
   </section>
 
   <section>
-    <h2>Public read API</h2>
-    <p class="muted">The Pristine Sol API is at <code>https://pristine-sol.147-182-162-151.sslip.io</code>. Read endpoints take this public read key:</p>
+    <h2 data-i18n="terms.api.h.sol">Public read API</h2>
+    <p class="muted" data-i18n-html="terms.api.p.sol">The Pristine Sol API is at <code>https://sol-api.pristine.cash</code>. Read endpoints take this public read key:</p>
 <pre><code>pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4</code></pre>
-    <p class="muted">The key is read-only: it can read protocol, vault, offer, loan, rate, fee, and profile data — nothing else. It can never write, sign, or move funds. Rate limits are 120 requests per minute per key and 120 requests per minute per IP. If the key is rotated, this page always carries the current key. See <a href="docs.html">Developers</a> for the endpoint list.</p>
+    <p class="muted" data-i18n-html="terms.api.note.sol">The key is read-only: it can read protocol, vault, offer, loan, rate, fee, and profile data — nothing else. It can never write, sign, or move funds. Rate limits are 120 requests per minute per key and 120 requests per minute per IP. If the key is rotated, this page always carries the current key. See <a href="docs.html">Developers</a> for the endpoint list.</p>
   </section>
 
   <section>
-    <h2>Sanctioned jurisdictions</h2>
-    <p class="muted">The service is not available to persons in Cuba, Iran, North Korea, Syria, Russia, or Belarus, or in the Crimea, Donetsk, or Luhansk regions.</p>
+    <h2 data-i18n="terms.sanctions.h">Sanctioned jurisdictions</h2>
+    <p class="muted" data-i18n="terms.sanctions.p">The service is not available to persons in Cuba, Iran, North Korea, Syria, Russia, or Belarus, or in the Crimea, Donetsk, or Luhansk regions.</p>
+  </section>
+
+  <section>
+    <h2 data-i18n="terms.gov.h">Language</h2>
+    <p class="muted" data-i18n="terms.gov.p">This page is provided in other languages for convenience only. If a translation differs from the English version in any way, the English version governs.</p>
   </section>
 
 </main>
 
 <footer>
   <div class="wrap footer-inner">
-    <span>Pristine Sol — on Solana.</span>
-    <a href="https://pristine-cash.vercel.app">Pristine Cash — the Ethereum sibling</a>
-    <a href="terms.html">Terms</a>
-    <a href="docs.html">Developers</a>
-    <a href="https://github.com/jamesthompson1111/pristine-sol">Code</a>
+    <span data-i18n="foot.left.sol">Pristine Sol — on Solana.</span>
+    <a href="https://pristine-cash.vercel.app" data-i18n="foot.sibling">Pristine Cash — the Ethereum sibling</a>
+    <a href="terms.html" data-i18n="foot.terms">Terms</a>
+    <a href="docs.html" data-i18n="nav.dev">Developers</a>
+    <a href="https://github.com/jamesthompson1111/pristine-sol" data-i18n="foot.code">Code</a>
   </div>
 </footer>
 

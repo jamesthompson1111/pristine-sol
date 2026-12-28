@@ -302,10 +302,40 @@ const routes = [
   },
 ];
 
+// ---- CORS ---------------------------------------------------------------------
+// The lender board on the Pristine sites calls this API from the browser.
+// Only the sites' own origins are allowed. CORS changes reachability, not
+// trust: reads still need the public read key and /tx/* still returns
+// unsigned payloads only — this API never custodies keys.
+const CORS_ORIGINS = new Set([
+  "https://pristine.cash",
+  "https://www.pristine.cash",
+  "https://sol.pristine.cash",
+  "https://www.sol.pristine.cash",
+]);
+
+function applyCors(req, res) {
+  const origin = req.headers.origin;
+  if (typeof origin === "string" && CORS_ORIGINS.has(origin)) {
+    res.setHeader("access-control-allow-origin", origin);
+    res.setHeader("vary", "Origin");
+    return true;
+  }
+  return false;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     const path = url.pathname.replace(/\/+$/, "") || "/";
+
+    if (applyCors(req, res) && req.method === "OPTIONS") {
+      res.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
+      res.setHeader("access-control-allow-headers", "x-api-key, authorization, content-type");
+      res.setHeader("access-control-max-age", "86400");
+      res.writeHead(204);
+      return res.end();
+    }
     // The public read key is read-only: never let it act as a credential on
     // profile Instagram mutations (link/challenge/verify/unlink).
     if (isProfileInstagramMutation(req.method, path) && hasPublicReadKey(req)) {

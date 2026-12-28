@@ -20,3 +20,7 @@ idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
 anchor-spl = "0.32.1"
 solana-stake-interface = "1.2"
+# On-curve point validation for transfer_claim (WF-B): Pubkey::is_on_curve
+# is unimplemented!() on the SBF target in solana-pubkey 2.4; this crate's
+# validate_edwards uses the curve25519 validate-point syscall on-chain.
+solana-curve25519 = "2.3.13"

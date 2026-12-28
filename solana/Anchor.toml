@@ -3,10 +3,10 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-pristine_sol = "3saBUgv18krHGNgKE149rBLemQp1c5YgeRUx9NjfuSuN"
+pristine_sol = "4RTtL79xZ26A9RW1cDDngj89XuhZL6Zrw5MLJU9HxKgu"
 
 [programs.devnet]
-pristine_sol = "3saBUgv18krHGNgKE149rBLemQp1c5YgeRUx9NjfuSuN"
+pristine_sol = "4RTtL79xZ26A9RW1cDDngj89XuhZL6Zrw5MLJU9HxKgu"
 
 [registry]
 url = "https://api.apr.dev"

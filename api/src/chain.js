@@ -19,6 +19,7 @@
 
 import fs from "node:fs";
 import * as anchor from "@coral-xyz/anchor";
+import BN from "bn.js";
 import {
   Connection,
   Keypair,
@@ -29,11 +30,11 @@ import {
 } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync, getMint, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 
-const { BN, Program, AnchorProvider } = anchor;
+const { Program, AnchorProvider } = anchor;
 
 export const NETWORK = "devnet";
 export const DEFAULT_RPC_URL = "https://api.devnet.solana.com";
-export const DEFAULT_PROGRAM_ID = "3saBUgv18krHGNgKE149rBLemQp1c5YgeRUx9NjfuSuN";
+export const DEFAULT_PROGRAM_ID = "4RTtL79xZ26A9RW1cDDngj89XuhZL6Zrw5MLJU9HxKgu";
 
 const STAKE_PROGRAM_ID = new PublicKey("Stake11111111111111111111111111111111111111");
 const STAKE_HISTORY = new PublicKey("SysvarStakeHistory1111111111111111111111111");
@@ -179,10 +180,9 @@ export function createClient({ rpcUrl, programId } = {}) {
       rateBps: Number(l.rateBps),
       fundedAt: Number(l.fundedAt),
       unlockTime: Number(l.unlockTime),
-      servicingBasisLamports: l.servicingBasisLamports.toString(),
-      accruedServicingLamports: l.accruedServicingLamports.toString(),
-      servicingPaidLamports: l.servicingPaidLamports.toString(),
-      isFeeClaim: l.isFeeClaim,
+      // Servicing is vault-level (owner correction, Dec 27 2026): a
+      // loan carries no servicing basis or ledger. See the vault
+      // view's servicingOutstandingLamports / servicingBasisLamports.
       status: statusName(l.status),
       pendingAsk: l.pendingAsk.toString(),
     };
@@ -219,7 +219,6 @@ export function createClient({ rpcUrl, programId } = {}) {
       fees: {
         originationBps: Number(p.originationBps),
         servicingBps: Number(p.servicingBps),
-        transferBps: Number(p.transferBps),
         stakingSpreadBps: Number(p.stakingSpreadBps),
       },
       adapter,
@@ -235,11 +234,10 @@ export function createClient({ rpcUrl, programId } = {}) {
       fees: {
         originationBps: Number(p.originationBps),
         servicingBps: Number(p.servicingBps),
-        transferBps: Number(p.transferBps),
         stakingSpreadBps: Number(p.stakingSpreadBps),
       },
-      feeMaximums: { originationBps: 50, servicingBps: 10, transferBps: 50, stakingSpreadBps: 1000 },
-      note: "All four fees sit at their hard maximums at initialize and can only be ratcheted DOWN. Servicing (0.1%/yr max) is drawn in SOL out of collateral; every other fee is paid on top.",
+      feeMaximums: { originationBps: 50, servicingBps: 10, stakingSpreadBps: 1000 },
+      note: "All three fees sit at their hard maximums at initialize and can only be ratcheted DOWN. Servicing (0.1%/yr max) is drawn in SOL out of collateral; every other fee is paid on top. There is no transfer fee — claims move whole.",
     };
   }
 
@@ -282,6 +280,11 @@ export function createClient({ rpcUrl, programId } = {}) {
       outstandingLoans: Number(v.outstandingLoans),
       pendingLoanId: v.pendingLoanId === null ? null : Number(v.pendingLoanId),
       servicingOutstandingLamports: v.servicingOutstandingLamports.toString(),
+      // Servicing basis (owner correction, Dec 27 2026): the vault's
+      // ENTIRE collateral balance, accruing only while >= 1 loan is
+      // active — one vault-level accrual, never per-loan.
+      servicingBasisLamports: new BN(v.liquidLamports).add(new BN(v.stakedLamports)).toString(),
+      servicingActive: Number(v.outstandingLoans) > 0,
       reputation: {
         loansTaken: Number(v.loansTaken),
         loansFullyRepaid: Number(v.loansFullyRepaid),
@@ -515,8 +518,8 @@ export function createClient({ rpcUrl, programId } = {}) {
       })
       .transaction();
     return payload("fundOffer", tx, lenderPk,
-      `Fund offer ${id} on vault ${vaultPk.toBase58()}: the lender's principal moves to the borrower and loan ${loanId} is created with the claim held by ${lenderPk.toBase58()}.`,
-      ["The borrower must have approved the vault PDA as token delegate for at least the origination fee (0.5% of principal), or this transaction reverts. The fee is pulled from the borrower's token account on top — the principal is never netted."]);
+      `Fund offer ${id} on vault ${vaultPk.toBase58()}: the lender disburses the posted amount and loan ${loanId} is created with the claim held by ${lenderPk.toBase58()}; the borrower receives the amount net of the origination fee.`,
+      ["The origination fee (0.5% of the amount) is netted out of the funding as it passes through: the fee recipient receives the fee and the borrower receives amount − fee, in the same transaction. The borrower needs no delegate approval and pays nothing separately. The loan's principal (the repayment obligation) stays the full posted amount."]);
   }
 
   async function buildRepay({ vault, loanId, payer, amount, payerToken, holderToken } = {}) {
@@ -554,24 +557,19 @@ export function createClient({ rpcUrl, programId } = {}) {
     if (loan.holder !== holderPk.toBase58()) {
       throw new Error(`loan ${loan.loanId} is held by ${loan.holder}, not ${holderPk.toBase58()} — only the current holder can transfer it`);
     }
-    const v = await fetchVault(vaultPk);
-    const feeLoanId = Number(v.loanCount);
-    const p = await fetchProtocol();
     const tx = await program.methods
       .transferClaim(newHolderPk)
       .accounts({
         protocol: protocolPda,
         vault: vaultPk,
         loan: loanPda(vaultPk, loan.loanId),
-        feeLoan: loanPda(vaultPk, feeLoanId),
         holder: holderPk,
         clock: SYSVAR_CLOCK_PUBKEY,
-        systemProgram: SystemProgram.programId,
       })
       .transaction();
     return payload("transferClaim", tx, holderPk,
       `Transfer the claim on loan ${loan.loanId} (vault ${vaultPk.toBase58()}) from ${holderPk.toBase58()} to ${newHolderPk.toBase58()}.`,
-      [`Every holder-to-holder transfer shaves the transfer fee — currently ${Number(p.transferBps)} bps — off the claim's outstanding balance; the shaved slice becomes a fee claim at the SAME priority rank, held by the fee recipient. Total claims against the vault are unchanged. Repeated transfers compound the haircut.`]);
+      ["Transfers are free and move the claim whole: no fee is taken, the claim's outstanding balance and priority rank arrive unchanged, and no new claim is created. Total claims against the vault are unchanged."]);
   }
 
   async function buildSurrender({ vault, loanId, holder, ask, holderToken } = {}) {
@@ -586,7 +584,6 @@ export function createClient({ rpcUrl, programId } = {}) {
     const warnings = [
       "Surrender IS the enforcement call: presenting the claim runs the senior-first waterfall. Seniors are paid in full before the surrendering holder's own ask; claims junior to yours are untouched.",
       "If the vault's liquid SOL cannot cover the waterfall but stake is still delegated, the surrender PENDS instead: deactivate the stake, wait out the cooldown epoch, collect, then complete the surrender.",
-      "Surrender is redemption, not a holder-to-holder transfer: the transfer haircut does NOT apply.",
     ];
     if (now < loan.unlockTime) {
       warnings.unshift(

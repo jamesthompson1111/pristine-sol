@@ -6,7 +6,7 @@ wallet to sign. **It never custodies keys.**
 
 - Program: `3saBUgv18krHGNgKE149rBLemQp1c5YgeRUx9NjfuSuN`
 - Default RPC: `https://api.devnet.solana.com`
-- Public production base URL: `https://pristine-sol.147-182-162-151.sslip.io`
+- Public production base URL: `https://sol-api.pristine.cash`
 
 ## Public read access
 
@@ -21,12 +21,18 @@ pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4
 Send it either way:
 
 ```bash
-curl https://pristine-sol.147-182-162-151.sslip.io/protocol \
+curl https://sol-api.pristine.cash/protocol \
   -H "x-api-key: pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4"
 
-curl https://pristine-sol.147-182-162-151.sslip.io/vaults \
+curl https://sol-api.pristine.cash/vaults \
   -H "Authorization: Bearer pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4"
 ```
+
+**CORS.** The lender board on the Pristine sites calls this API from the
+browser; the sites' origins (`pristine.cash`, `sol.pristine.cash`, and
+their `www` forms) are allowlisted in `src/server.js`. CORS changes
+reachability, not trust — reads still need the key and `/tx/*` still
+returns unsigned payloads only.
 
 **Scope.** The key gates every GET read route: `/protocol`, `/fees`,
 `/rates/:mint`, all `/vaults…` GET routes (including offers and loans),
@@ -94,10 +100,10 @@ Read examples (against production; locally, use `$B` and the same key):
 
 ```bash
 K=pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4
-curl https://pristine-sol.147-182-162-151.sslip.io/fees -H "x-api-key: $K"
-curl https://pristine-sol.147-182-162-151.sslip.io/vaults/$V -H "x-api-key: $K"
-curl https://pristine-sol.147-182-162-151.sslip.io/vaults/$V/loans -H "Authorization: Bearer $K"
-curl https://pristine-sol.147-182-162-151.sslip.io/profile/<borrower> -H "x-api-key: $K"
+curl https://sol-api.pristine.cash/fees -H "x-api-key: $K"
+curl https://sol-api.pristine.cash/vaults/$V -H "x-api-key: $K"
+curl https://sol-api.pristine.cash/vaults/$V/loans -H "Authorization: Bearer $K"
+curl https://sol-api.pristine.cash/profile/<borrower> -H "x-api-key: $K"
 ```
 
 ### GET /health — `{ "ok": true }`
@@ -113,9 +119,9 @@ curl https://pristine-sol.147-182-162-151.sslip.io/profile/<borrower> -H "x-api-
 ### POST /tx/create-vault — `{ "borrower": "<pubkey>" }`
 ### POST /tx/deposit — `{ "borrower": "<pubkey>", "amountSol": "2.5" }` (whole 1-SOL tranches auto-stake via native Stake-program delegation)
 ### POST /tx/post-offer — `{ "borrower": "<pubkey>", "currencyMint": "<mint>", "amount": "100000000", "rateBps": 500, "lockoutYears": 5, "expiresAt": 0 }` (amount in token base units; terms are always borrower-set)
-### POST /tx/fund-offer — `{ "vault": "<addr>", "offerId": 0, "lender": "<pubkey>" }` (token accounts default to the parties' ATAs; the borrower must first approve the vault PDA as delegate for the origination fee)
+### POST /tx/fund-offer — `{ "vault": "<addr>", "offerId": 0, "lender": "<pubkey>" }` (token accounts default to the parties' ATAs; the origination fee is netted out of the funding itself, so the borrower needs no delegate approval and pays nothing separately)
 ### POST /tx/repay — `{ "vault": "<addr>", "loanId": 0, "payer": "<pubkey>", "amount": "50000000" }`
-### POST /tx/transfer-claim — `{ "vault": "<addr>", "loanId": 0, "holder": "<pubkey>", "newHolder": "<pubkey>" }` (the 0.5% haircut is shaved into a same-rank fee claim — see the payload warnings)
+### POST /tx/transfer-claim — `{ "vault": "<addr>", "loanId": 0, "holder": "<pubkey>", "newHolder": "<pubkey>" }` (transfers are free — the claim moves whole, nothing is shaved or minted)
 ### POST /tx/surrender — `{ "vault": "<addr>", "loanId": 0, "holder": "<pubkey>", "ask": "0" }` (ask "0"/omitted = full claim; senior claims are attached automatically as remaining accounts; if the claim's lockout is still running the payload builds but the warnings say the program will refuse it)
 
 Every `POST /tx/*` response has the shape:
@@ -242,3 +248,24 @@ If `"execute": true` arrives while demo mode is off:
 HTTP 403
 { "error": "demo execution is disabled; this API returns unsigned transactions for a wallet to sign" }
 ```
+
+## Hosted MCP (agent interface)
+
+The MCP server (`../mcp`) is **hosted** — an agent connects to a URL with
+the public read key; there is nothing to install or run:
+
+- Endpoint: `https://sol-api.pristine.cash/mcp` (MCP streamable HTTP transport)
+- Auth: the same public read key as above, sent as `x-api-key` or
+  `Authorization: Bearer <key>`. Missing/wrong key: `401`. Rate limit:
+  120 requests/minute per client IP.
+- The hosted server holds **no keys** and never signs: read tools return
+  live protocol state, and action tools return the same unsigned
+  transaction payloads as `/tx/*` for the caller's wallet to sign. Demo
+  execution is disabled in the hosted deployment.
+- Deployment: systemd unit `pristine-sol-mcp` on the API droplet
+  (`/opt/pristine-sol-host/mcp`, port 4023; Caddy routes
+  `sol-api.pristine.cash/mcp*` to it). It imports this API's deployed
+  `src/chain.js` through the `/opt/pristine-sol-host/api` symlink, so the
+  hosted tools always run the same chain logic as this REST API.
+- Running the MCP server locally over stdio is still supported — see
+  `../mcp/README.md`.

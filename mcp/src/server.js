@@ -31,6 +31,7 @@
  */
 
 import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -340,7 +341,7 @@ const TOOLS = [
   {
     name: "pristine_sol_get_fees",
     description:
-      "The protocol's clean fee stack (basis points) and the single feeRecipient every fee is paid to: origination 0.5% (paid by the borrower on top at funding — principal is never netted), servicing 0.1%/yr (the ONLY fee drawn from collateral, taken in SOL), claim transfer haircut 0.5% (shaved into a same-rank fee claim), staking spread 10% of staking yield. All four are hard maximums with a downward-only ratchet. Nothing else is charged — no repayment fee, no enforcement fee.",
+      "The protocol's clean fee stack (basis points) and the single feeRecipient every fee is paid to: origination 0.5% (netted out of the funding at funding — the lender disburses the full posted amount, the fee is routed to the recipient as it passes through, and the borrower receives amount − fee while owing the full amount), servicing 0.1%/yr (the ONLY fee drawn from collateral, taken in SOL), staking spread 10% of staking yield. All three are hard maximums with a downward-only ratchet. Nothing else is charged — no repayment fee, no enforcement fee, no transfer fee.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     handler: async () => ok(await (await getClient()).getFees()),
   },
@@ -438,7 +439,7 @@ const TOOLS = [
   {
     name: "pristine_sol_fund_offer",
     description:
-      "Fund a borrower's posted offer as a LENDER, taking the terms exactly as posted (lenders never dictate terms). Your principal moves to the borrower; the borrower pays the 0.5% origination fee on top from their own token account (they must have approved the vault PDA as delegate for it, or the transaction reverts). The resulting claim (loan) is held by you, with its own unlock time = funding time + the offer's lockout years. Only the lender wallet can sign.",
+      "Fund a borrower's posted offer as a LENDER, taking the terms exactly as posted (lenders never dictate terms). You disburse exactly the posted amount; the 0.5% origination fee is netted out of your funding as it passes through — the fee recipient receives the fee and the borrower receives amount − fee, owing the full posted amount. The borrower needs no delegate approval and pays nothing separately. The resulting claim (loan) is held by you, with its own unlock time = funding time + the offer's lockout years. Only the lender wallet can sign.",
     inputSchema: {
       type: "object",
       properties: {
@@ -494,7 +495,7 @@ const TOOLS = [
   {
     name: "pristine_sol_transfer_claim",
     description:
-      "Transfer a claim to a new holder — the ONLY way a claim changes hands (the haircut is enforced inside the program's transfer instruction). WARNING: the transfer fee (0.5%) is shaved off the claim's outstanding balance and the shaved slice becomes the fee recipient's own claim at the SAME priority rank; total claims against the vault are unchanged and the borrower's obligation does not drop. Repeated transfers compound the haircut. After transfer, ALL future payments for this loan go to the NEW holder. Only the current holder can sign.",
+      "Transfer a claim to a new holder — the ONLY way a claim changes hands (claims move only through the program's transfer instruction). Transfers are FREE and move the claim whole: no fee is taken, the claim's outstanding balance and priority rank arrive unchanged, no new claim is created, and the borrower's obligation does not drop. After transfer, ALL future payments for this loan go to the NEW holder. Only the current holder can sign.",
     inputSchema: {
       type: "object",
       properties: {
@@ -523,7 +524,7 @@ const TOOLS = [
   {
     name: "pristine_sol_surrender",
     description:
-      "Enforce a claim by SURRENDER: presenting the claim to the vault runs the senior-first waterfall. There is no separate call function — the surrender IS the enforcement. HARD RULE: surrender only works AFTER this claim's own lockout expires (check unlockTime via pristine_sol_get_loan); before that, the program REFUSES the surrender and the transaction reverts. Waterfall order: claims senior to yours are paid in full first (the builder attaches them automatically), then your own claim up to `ask`; junior claims are untouched. If liquid SOL cannot cover the waterfall but collateral is staked, the surrender pends while stake exits run. Surrender is redemption, NOT a holder-to-holder transfer, so the transfer haircut does NOT apply. Only the claim's current holder can surrender it.",
+      "Enforce a claim by SURRENDER: presenting the claim to the vault runs the senior-first waterfall. There is no separate call function — the surrender IS the enforcement. HARD RULE: surrender only works AFTER this claim's own lockout expires (check unlockTime via pristine_sol_get_loan); before that, the program REFUSES the surrender and the transaction reverts. Waterfall order: claims senior to yours are paid in full first (the builder attaches them automatically), then your own claim up to `ask`; junior claims are untouched. If liquid SOL cannot cover the waterfall but collateral is staked, the surrender pends while stake exits run. Only the claim's current holder can surrender it.",
     inputSchema: {
       type: "object",
       properties: {
@@ -623,33 +624,42 @@ const TOOLS = [
 // Server wiring
 // ---------------------------------------------------------------------------
 
-const server = new Server(
-  { name: "pristine-sol-mcp", version: "0.1.0" },
-  { capabilities: { tools: {} } }
-);
+export function createServer() {
+  const server = new Server(
+    { name: "pristine-sol-mcp", version: "0.1.0" },
+    { capabilities: { tools: {} } }
+  );
 
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
-}));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
+  }));
 
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
-  const { name, arguments: args = {} } = request.params;
-  const tool = TOOLS.find((t) => t.name === name);
-  if (!tool) {
-    return fail(`Unknown tool "${name}". Fix: call tools/list to see the available Pristine Sol tools.`);
-  }
-  currentArgs = args || {};
-  try {
-    return await tool.handler(currentArgs);
-  } catch (err) {
-    return failFrom(err, `${name} failed`);
-  } finally {
-    currentArgs = {};
-  }
-});
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const { name, arguments: args = {} } = request.params;
+    const tool = TOOLS.find((t) => t.name === name);
+    if (!tool) {
+      return fail(`Unknown tool "${name}". Fix: call tools/list to see the available Pristine Sol tools.`);
+    }
+    currentArgs = args || {};
+    try {
+      return await tool.handler(currentArgs);
+    } catch (err) {
+      return failFrom(err, `${name} failed`);
+    } finally {
+      currentArgs = {};
+    }
+  });
 
-const transport = new StdioServerTransport();
-await server.connect(transport);
-console.error(
-  `pristine-sol-mcp ready (rpc=${RPC_URL}, program=${PROGRAM_ID}, demoMode=${DEMO_MODE ? "ON" : "off"})`
-);
+  return server;
+}
+
+// Stdio bootstrap — only when this file is run directly. The hosted
+// streamable-HTTP entry (src/http.js) imports createServer() instead.
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  const transport = new StdioServerTransport();
+  await createServer().connect(transport);
+  console.error(
+    `pristine-sol-mcp ready (rpc=${RPC_URL}, program=${PROGRAM_ID}, demoMode=${DEMO_MODE ? "ON" : "off"})`
+  );
+}

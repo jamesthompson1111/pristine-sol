@@ -125,13 +125,6 @@ describe("pristine-sol (litesvm)", () => {
     await provider.sendAndConfirm(tx);
   }
 
-  async function approveDelegate(owner: Keypair, ata: PublicKey, delegate: PublicKey, amount: bigint) {
-    const tx = new Transaction().add(
-      createApproveInstruction(ata, delegate, owner.publicKey, amount)
-    );
-    await provider.sendAndConfirm(tx, [owner]);
-  }
-
   async function makeBorrower(sol: number) {
     const kp = Keypair.generate();
     await fundSol(kp.publicKey, sol);
@@ -189,8 +182,8 @@ describe("pristine-sol (litesvm)", () => {
       })
       .signers([b.kp])
       .rpc();
-    // Borrower approves the vault PDA as delegate for the origination fee.
-    await approveDelegate(b.kp, b.ata, b.vault, BigInt(amountUnits));
+    // No borrower approval of any kind: the origination fee is netted out
+    // of the funding itself (owner ruling, Dec 27, 2026).
     await program.methods
       .fundOffer()
       .accounts({
@@ -420,7 +413,6 @@ describe("pristine-sol (litesvm)", () => {
     const proto: any = await program.account.protocol.fetch(protocolPda);
     assert.equal(proto.originationBps, 50);
     assert.equal(proto.servicingBps, 10);
-    assert.equal(proto.transferBps, 50);
     assert.equal(proto.stakingSpreadBps, 1000);
     assert.equal(proto.feeRecipient.toBase58(), feeRecipient.publicKey.toBase58());
     assert.equal(proto.validatorVote.toBase58(), validatorVote.toBase58());
@@ -453,11 +445,12 @@ describe("pristine-sol (litesvm)", () => {
       5 * SECONDS_PER_YEAR
     );
     assert.equal((await tokenBal(lenderAta)) - lenderBefore, -100_000_000n);
-    // Borrower receives the full 100 tUSD and pays the 0.5% origination fee
-    // out of the same account in the same instruction: net +99.5 tUSD. The
-    // principal itself is never netted (lender is out the full amount).
+    // The lender disbursed exactly the posted 100 tUSD; the 0.5%
+    // origination fee was netted out of the funding as it passed through,
+    // so the borrower received +99.5 tUSD and owes the full 100. The
+    // borrower held no delegate approval and paid nothing separately.
     assert.equal((await tokenBal(borrower1.ata)) - borrowerBefore, 99_500_000n);
-    // Origination 0.5% paid by the borrower on top, never netted.
+    // Origination 0.5%, routed out of the funding to the fee recipient.
     assert.equal((await tokenBal(feeRecipientAta)) - feeBefore, 500_000n);
   });
 
@@ -490,11 +483,10 @@ describe("pristine-sol (litesvm)", () => {
     );
   });
 
-  it("transfer haircut slices a same-rank fee claim; total claims conserved", async () => {
+  it("transfer moves the claim whole — no fee taken, nothing minted", async () => {
     const holder2 = Keypair.generate();
     await fundSol(holder2.publicKey, 1);
     const vBefore: any = await program.account.vault.fetch(borrower1.vault);
-    const slice = loanPda(borrower1.vault, vBefore.loanCount as number);
     const loanBefore: any = await program.account.loan.fetch(loan1);
     await program.methods
       .transferClaim(holder2.publicKey)
@@ -502,26 +494,19 @@ describe("pristine-sol (litesvm)", () => {
         protocol: protocolPda,
         vault: borrower1.vault,
         loan: loan1,
-        feeLoan: slice,
         holder: lender.publicKey,
         clock: SYSVAR_CLOCK_PUBKEY,
-        systemProgram: SystemProgram.programId,
       })
       .signers([lender])
       .rpc();
     const loanAfter: any = await program.account.loan.fetch(loan1);
-    const sliceAcct: any = await program.account.loan.fetch(slice);
-    // 0.5% of 100 tUSD = 0.5 tUSD shaved to the fee claim.
-    assert.equal(sliceAcct.principal.toString(), "500000");
-    assert.equal(loanAfter.principal.toString(), "99500000");
-    assert.equal(sliceAcct.rank.toString(), loanBefore.rank.toString());
-    assert.isTrue(sliceAcct.isFeeClaim);
-    assert.equal(sliceAcct.holder.toBase58(), feeRecipient.publicKey.toBase58());
+    const vAfter: any = await program.account.vault.fetch(borrower1.vault);
+    // The claim arrives intact: full principal, same rank, new holder — and
+    // the vault created no fee claim (loan count unchanged).
+    assert.equal(loanAfter.principal.toString(), "100000000");
+    assert.equal(loanAfter.rank.toString(), loanBefore.rank.toString());
     assert.equal(loanAfter.holder.toBase58(), holder2.publicKey.toBase58());
-    assert.equal(
-      loanAfter.principal.toNumber() + sliceAcct.principal.toNumber(),
-      100_000_000
-    );
+    assert.equal(vAfter.loanCount.toString(), vBefore.loanCount.toString());
   });
 
   // SKIPPED in LiteSVM only: LiteSVM 0.8's bundled vote program writes
@@ -630,13 +615,52 @@ describe("pristine-sol (litesvm)", () => {
     const bAcct: any = await program.account.loan.fetch(loanB);
     const c: any = await program.account.loan.fetch(loanC);
     assert.deepEqual(a.status, { repaid: {} });
+    // Burn-on-repayment (owner, Dec 28 2026): the SENIOR was paid in
+    // full by someone else's surrender, so its claim instrument is
+    // consumed by the vault in the same instruction — no live claim
+    // left outstanding for a settled loan, whoever held it.
+    assert.equal(a.holder.toBase58(), b3.vault.toBase58(), "senior paid in full: claim consumed by the vault");
     assert.deepEqual(bAcct.status, { repaid: {} });
     assert.equal(bAcct.holder.toBase58(), b3.vault.toBase58(), "consumed claim is held by the vault");
+    // The junior was not paid at all: its claim stays live with its holder.
+    assert.equal(c.holder.toBase58(), lender.publicKey.toBase58(), "junior untouched: claim stays with its holder");
     assert.deepEqual(c.status, { active: {} });
     assert.equal(c.principal.toString(), "10000000");
     const vaultSolAfter = ((await program.account.vault.fetch(b3.vault)) as any).liquidLamports.toNumber();
     // 50 tUSD at 0.01 SOL/tUSD = exactly 0.5 SOL left the vault.
     assert.equal(vaultSolBefore - vaultSolAfter, 500_000_000);
+  });
+
+  it("burn-on-repayment: direct full repay consumes the claim; a partial repay keeps it", async () => {
+    const b10 = await makeBorrower(3);
+    await deposit(b10, 0.4);
+    const loan = await postAndFund(b10, 20_000_000, 0, 0);
+    const repayAccounts = {
+      protocol: protocolPda,
+      vault: b10.vault,
+      loan,
+      payer: b10.kp.publicKey,
+      payerToken: b10.ata,
+      holderToken: lenderAta,
+      feeRecipient: feeRecipient.publicKey,
+      clock: SYSVAR_CLOCK_PUBKEY,
+      tokenProgram: TOKEN_PROGRAM_ID,
+    };
+    // Partial repay (borrower received 19_900_000 net of the netted
+    // origination fee; mint the difference plus the partial amount):
+    // the claim stays live with its holder.
+    await mintTokens(b10.ata, 5_100_000n);
+    await program.methods.repay(new BN(5_000_000)).accounts(repayAccounts).signers([b10.kp]).rpc();
+    let l: any = await program.account.loan.fetch(loan);
+    assert.deepEqual(l.status, { active: {} });
+    assert.equal(l.holder.toBase58(), lender.publicKey.toBase58());
+    assert.equal(l.principal.toString(), "15000000");
+    // Full repay of the remainder: the claim is consumed by the vault
+    // in the same instruction that pays the loan in full.
+    await program.methods.repay(new BN(15_000_000)).accounts(repayAccounts).signers([b10.kp]).rpc();
+    l = await program.account.loan.fetch(loan);
+    assert.deepEqual(l.status, { repaid: {} });
+    assert.equal(l.holder.toBase58(), b10.vault.toBase58(), "paid in full: claim consumed by the vault");
   });
 
   it("partial surrender pays the ask and returns the claim", async () => {
@@ -659,14 +683,18 @@ describe("pristine-sol (litesvm)", () => {
   it("draws servicing in SOL out of collateral, capped at what accrued", async () => {
     const b5 = await makeBorrower(3);
     await deposit(b5, 0.05);
-    // 50,000 tUSD principal -> 500 SOL servicing basis at the mock rate.
+    // Servicing basis (owner correction, Dec 27 2026) is the vault's
+    // ENTIRE collateral — here the 0.05 SOL deposit — accruing only
+    // while a loan is active. There is no per-loan servicing ledger;
+    // the assertions read the vault-level aggregate and the fee
+    // recipient's SOL gain. (Updated from the pre-correction version,
+    // which read the loan's servicingPaidLamports.)
     const loan = await postAndFund(b5, 50_000_000_000, 0, 0);
     // Advance the clock 30s so servicing accrues (a live run would sleep).
     await advanceClockSeconds(30);
-    // A small repay touches the loan: the instruction accrues servicing to
-    // that instant and settles it in SOL out of the vault's collateral.
-    // (Accrual is lazy — the stored ledger only moves when the loan is
-    // touched — so the assertions read the post-repay settlement record.)
+    // A small repay touches the loan: the instruction checkpoints the
+    // vault accrual to that instant and settles it in SOL out of the
+    // vault's collateral.
     await mintTokens(b5.ata, 10_000_000n);
     const feeSolBefore = svm.getBalance(feeRecipient.publicKey);
     const vaultBefore: any = await program.account.vault.fetch(b5.vault);
@@ -685,12 +713,15 @@ describe("pristine-sol (litesvm)", () => {
       })
       .signers([b5.kp])
       .rpc();
-    const loanAfter: any = await program.account.loan.fetch(loan);
-    const settled = loanAfter.servicingPaidLamports.toNumber();
-    assert.isAbove(settled, 0, "servicing must have accrued and settled");
     const feeSolAfter = svm.getBalance(feeRecipient.publicKey);
-    assert.equal(feeSolAfter - feeSolBefore, BigInt(settled), "fee recipient gained exactly the settled servicing, in SOL");
+    const settled = Number(feeSolAfter - feeSolBefore);
+    assert.isAbove(settled, 0, "servicing must have accrued and settled");
     const vaultAfter: any = await program.account.vault.fetch(b5.vault);
+    assert.equal(
+      vaultAfter.servicingOutstandingLamports.toNumber(),
+      0,
+      "the accrued aggregate was fully drawn at the settlement touch"
+    );
     assert.equal(
       vaultBefore.liquidLamports.toNumber() - vaultAfter.liquidLamports.toNumber(),
       settled,
@@ -731,32 +762,197 @@ describe("pristine-sol (litesvm)", () => {
     assert.isAbove(v.loansFullyRepaid.toNumber(), 0);
   });
 
+  it("burn-on-settlement: a non-caller claim written off in a paged settlement is consumed too", async () => {
+    // Jim's ruling (Dec 28, 2026): a settled loan leaves NO claim,
+    // whether it settled by full payment or by write-off — superseding
+    // the boundary call that let a written-off non-caller keep its
+    // instrument as a loss record. Construction: the surrender settles
+    // across pages; the middle senior is written off in a NON-final
+    // page (the zero-recovery gate binds only the final page), without
+    // its holder surrendering anything, and must be consumed in the
+    // same instruction. A later deposit lets the final page complete.
+    const b11 = await makeBorrower(3);
+    await deposit(b11, 0.3);
+    const s1 = await postAndFund(b11, 20_000_000, 0, 0);
+    const s2 = await postAndFund(b11, 20_000_000, 0, 0);
+    const s3 = await postAndFund(b11, 20_000_000, 0, 0);
+    const caller = await postAndFund(b11, 20_000_000, 0, 0);
+    const holderBefore = await tokenBal(lenderAta);
+    const page = (loan: PublicKey) => [
+      { pubkey: loan, isWritable: true, isSigner: false },
+      { pubkey: lenderAta, isWritable: true, isSigner: false },
+      { pubkey: ratePda, isWritable: false, isSigner: false },
+      { pubkey: holdingsAta, isWritable: true, isSigner: false },
+    ];
+    // Page 1 (filing): only s1 is presented; it is paid in full and
+    // the surrender pends at cursor 1 with 0.1 SOL of liquid left.
+    await program.methods
+      .surrenderClaim(new BN(0))
+      .accounts({ vault: b11.vault, loan: caller, holder: lender.publicKey, ...surrenderAccounts() })
+      .remainingAccounts(page(s1))
+      .signers([lender])
+      .rpc();
+    let v: any = await program.account.vault.fetch(b11.vault);
+    assert.equal(v.pendingCursor.toNumber(), 1);
+    // Page 2 (non-final): s2's 0.2 SOL cost meets only 0.1 SOL — it is
+    // partially paid and written off, never surrendered by its holder.
+    await program.methods
+      .completeSurrender()
+      .accounts({ vault: b11.vault, loan: caller, crank: payer.publicKey, ...surrenderAccounts() })
+      .remainingAccounts(page(s2))
+      .rpc();
+    const s2Acct: any = await program.account.loan.fetch(s2);
+    assert.deepEqual(s2Acct.status, { resolvedUnrecovered: {} });
+    assert.equal(
+      s2Acct.holder.toBase58(),
+      b11.vault.toBase58(),
+      "written-off non-caller claim is consumed by the vault in the same instruction"
+    );
+    v = await program.account.vault.fetch(b11.vault);
+    assert.equal(v.totalShortfall.toString(), "10000000");
+    // The borrower tops the vault up; the final page completes.
+    await deposit(b11, 0.4);
+    await program.methods
+      .completeSurrender()
+      .accounts({ vault: b11.vault, loan: caller, crank: payer.publicKey, ...surrenderAccounts() })
+      .remainingAccounts(page(s3))
+      .rpc();
+    // s1 20 + s2 10 (partial) + s3 20 + caller 20 reached the holder.
+    assert.equal((await tokenBal(lenderAta)) - holderBefore, 70_000_000n);
+    const s3Acct: any = await program.account.loan.fetch(s3);
+    assert.deepEqual(s3Acct.status, { repaid: {} });
+    assert.equal(s3Acct.holder.toBase58(), b11.vault.toBase58());
+    const cAcct: any = await program.account.loan.fetch(caller);
+    assert.deepEqual(cAcct.status, { repaid: {} });
+    assert.equal(cAcct.holder.toBase58(), b11.vault.toBase58());
+    v = await program.account.vault.fetch(b11.vault);
+    assert.equal(v.pendingLoanId, null);
+  });
+
+  it("refuses a surrender that would recover zero for the caller", async () => {
+    const b7 = await makeBorrower(3);
+    await deposit(b7, 0.2); // exactly the senior's cost; nothing beyond it
+    const s1 = await postAndFund(b7, 20_000_000, 0, 0); // senior: 0.2 SOL
+    const caller = await postAndFund(b7, 20_000_000, 0, 0); // would recover 0
+    const j = await postAndFund(b7, 20_000_000, 0, 0); // junior, untouched either way
+    const holderBefore = await tokenBal(lenderAta);
+    await expectError(
+      program.methods
+        .surrenderClaim(new BN(0))
+        .accounts({ vault: b7.vault, loan: caller, holder: lender.publicKey, ...surrenderAccounts() })
+        .remainingAccounts([
+          { pubkey: s1, isWritable: true, isSigner: false },
+          { pubkey: lenderAta, isWritable: true, isSigner: false },
+          { pubkey: ratePda, isWritable: false, isSigner: false },
+          { pubkey: holdingsAta, isWritable: true, isSigner: false },
+        ])
+        .signers([lender])
+        .rpc(),
+      "SurrenderRecoversNothing"
+    );
+    // Nothing moved: nobody was paid, both attempted claims stand in full,
+    // the junior is intact, the collateral is untouched, no shortfall.
+    assert.equal((await tokenBal(lenderAta)) - holderBefore, 0n);
+    const s1Acct: any = await program.account.loan.fetch(s1);
+    assert.deepEqual(s1Acct.status, { active: {} });
+    assert.equal(s1Acct.principal.toString(), "20000000");
+    const cAcct: any = await program.account.loan.fetch(caller);
+    assert.deepEqual(cAcct.status, { active: {} });
+    assert.equal(cAcct.principal.toString(), "20000000");
+    assert.equal(cAcct.holder.toBase58(), lender.publicKey.toBase58());
+    const jAcct: any = await program.account.loan.fetch(j);
+    assert.deepEqual(jAcct.status, { active: {} });
+    assert.equal(jAcct.principal.toString(), "20000000");
+    const v: any = await program.account.vault.fetch(b7.vault);
+    assert.equal(v.liquidLamports.toNumber(), 200_000_000);
+    assert.equal(v.totalShortfall.toString(), "0");
+    assert.equal(v.loansShorted.toString(), "0");
+    assert.equal(v.pendingLoanId, null);
+  });
+
+  it("refuses a partial surrender that would recover zero for the caller", async () => {
+    const b8 = await makeBorrower(3);
+    await deposit(b8, 0.2); // senior consumes everything
+    const s1 = await postAndFund(b8, 20_000_000, 0, 0);
+    const caller = await postAndFund(b8, 20_000_000, 0, 0);
+    const holderBefore = await tokenBal(lenderAta);
+    await expectError(
+      program.methods
+        .surrenderClaim(new BN(10_000_000)) // partial ask, still zero recovery
+        .accounts({ vault: b8.vault, loan: caller, holder: lender.publicKey, ...surrenderAccounts() })
+        .remainingAccounts([
+          { pubkey: s1, isWritable: true, isSigner: false },
+          { pubkey: lenderAta, isWritable: true, isSigner: false },
+          { pubkey: ratePda, isWritable: false, isSigner: false },
+          { pubkey: holdingsAta, isWritable: true, isSigner: false },
+        ])
+        .signers([lender])
+        .rpc(),
+      "SurrenderRecoversNothing"
+    );
+    assert.equal((await tokenBal(lenderAta)) - holderBefore, 0n);
+    const cAcct: any = await program.account.loan.fetch(caller);
+    assert.deepEqual(cAcct.status, { active: {} });
+    assert.equal(cAcct.principal.toString(), "20000000");
+    const v: any = await program.account.vault.fetch(b8.vault);
+    assert.equal(v.totalShortfall.toString(), "0");
+    assert.equal(v.pendingLoanId, null);
+  });
+
+  it("executes a surrender whose recovery is tiny but above zero", async () => {
+    const b9 = await makeBorrower(3);
+    await deposit(b9, 0.21); // the senior's 0.2 SOL, plus 0.01 SOL beyond it
+    const s1 = await postAndFund(b9, 20_000_000, 0, 0);
+    const caller = await postAndFund(b9, 20_000_000, 0, 0);
+    const holderBefore = await tokenBal(lenderAta);
+    await program.methods
+      .surrenderClaim(new BN(0))
+      .accounts({ vault: b9.vault, loan: caller, holder: lender.publicKey, ...surrenderAccounts() })
+      .remainingAccounts([
+        { pubkey: s1, isWritable: true, isSigner: false },
+        { pubkey: lenderAta, isWritable: true, isSigner: false },
+        { pubkey: ratePda, isWritable: false, isSigner: false },
+        { pubkey: holdingsAta, isWritable: true, isSigner: false },
+      ])
+      .signers([lender])
+      .rpc();
+    // Senior 20 in full; caller got the remaining 0.01 SOL = 1 tUSD, and
+    // the other 19 are a recorded shortfall — partial recovery stays
+    // callable; only ZERO is refused.
+    assert.equal((await tokenBal(lenderAta)) - holderBefore, 21_000_000n);
+    const cAcct: any = await program.account.loan.fetch(caller);
+    assert.deepEqual(cAcct.status, { resolvedUnrecovered: {} });
+    const v: any = await program.account.vault.fetch(b9.vault);
+    assert.equal(v.totalShortfall.toString(), "19000000");
+    assert.equal(v.loansShorted.toString(), "1");
+  });
+
   it("fee ratchet: raises fail, lowering works, re-raising to the old level fails", async () => {
     // Above the hard maximums the program reports FeeAboveCap (cap check
     // runs before the ratchet check).
     await expectError(
       program.methods
-        .updateFees(51, 10, 50, 1000)
+        .updateFees(51, 10, 1000)
         .accounts({ protocol: protocolPda, authority: payer.publicKey })
         .rpc(),
       "FeeAboveCap"
     );
     await expectError(
       program.methods
-        .updateFees(25, 10, 50, 1001)
+        .updateFees(25, 10, 1001)
         .accounts({ protocol: protocolPda, authority: payer.publicKey })
         .rpc(),
       "FeeAboveCap"
     );
     await program.methods
-      .updateFees(25, 10, 50, 1000)
+      .updateFees(25, 10, 1000)
       .accounts({ protocol: protocolPda, authority: payer.publicKey })
       .rpc();
     const proto: any = await program.account.protocol.fetch(protocolPda);
     assert.equal(proto.originationBps, 25);
     await expectError(
       program.methods
-        .updateFees(50, 10, 50, 1000)
+        .updateFees(50, 10, 1000)
         .accounts({ protocol: protocolPda, authority: payer.publicKey })
         .rpc(),
       "FeeRaiseNotAllowed"

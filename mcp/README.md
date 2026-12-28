@@ -8,7 +8,37 @@ chain logic of its own.
 - Program: `3saBUgv18krHGNgKE149rBLemQp1c5YgeRUx9NjfuSuN`
 - Default RPC: `https://api.devnet.solana.com`
 
-## Run
+## Hosted — connect, don't install
+
+This server is **live** as a hosted endpoint. An agent needs no local
+install and runs nothing:
+
+- Endpoint: `https://sol-api.pristine.cash/mcp` (MCP streamable HTTP transport)
+- Auth: the protocol's **public read key** (printed on the
+  [terms page](https://sol.pristine.cash/terms.html) and in `../api/README.md`),
+  sent as an `x-api-key` header or `Authorization: Bearer <key>`.
+
+```json
+{
+  "mcpServers": {
+    "pristine-sol": {
+      "url": "https://sol-api.pristine.cash/mcp",
+      "headers": {
+        "x-api-key": "pristine_read_af3eb081d8ae584f203155bd24a291bda18b9360b63d62b4"
+      }
+    }
+  }
+}
+```
+
+The hosted deployment holds **no keys** and never signs (demo mode is
+off): action tools return unsigned payloads for the caller's wallet,
+exactly as the local server does with `execute:false`. It runs as the
+`pristine-sol-mcp` systemd unit on the API droplet (entry
+`src/http.js`, port 4023 behind Caddy) and imports the deployed API's
+`src/chain.js`, so hosted tools and the REST API never drift.
+
+## Run locally (stdio)
 
 ```bash
 cd mcp

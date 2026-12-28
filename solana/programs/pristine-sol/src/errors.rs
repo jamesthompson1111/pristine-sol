@@ -60,4 +60,24 @@ pub enum PristineError {
     StakePositionStateMismatch,
     #[msg("a senior claim is still active")]
     SeniorStillActive,
+    #[msg("surrender refused: it would recover nothing for the surrendering holder")]
+    SurrenderRecoversNothing,
+    #[msg("signer is not the program's upgrade authority")]
+    NotUpgradeAuthority,
+    #[msg("rate exceeds the sanity cap")]
+    RateTooHigh,
+    #[msg("amount is below the protocol minimum loan size")]
+    AmountBelowMinimum,
+    #[msg("mint is not on the protocol allowlist")]
+    MintNotAllowed,
+    #[msg("mint has a freeze authority and cannot be used with the adapter")]
+    MintHasFreezeAuthority,
+    #[msg("mint allowlist is full")]
+    AllowlistFull,
+    #[msg("claim index is full")]
+    IndexFull,
+    #[msg("settlement rate snapshot table is full")]
+    SnapshotFull,
+    #[msg("new holder must be a signable on-curve key, not a PDA or the vault")]
+    InvalidHolder,
 }
