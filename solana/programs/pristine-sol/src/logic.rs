@@ -30,9 +30,13 @@ pub fn accrue_interest(loan: &mut Loan, now: i64) -> Result<()> {
             loan.principal as u128 * loan.rate_bps as u128 * elapsed,
             BPS_DENOMINATOR * SECONDS_PER_YEAR as u128,
         );
-        // Checked conversion (panel 10b): an interest accrual that does
-        // not fit in u64 is an Overflow error, never a silent wrap.
-        let interest = u64::try_from(interest).map_err(|_| PristineError::Overflow)?;
+        // u128 end to end (Wonder Full fix, Dec 28, 2026 — H-17/H-21):
+        // this used to convert back to u64 and error Overflow once
+        // accrued interest outgrew u64, which legal terms reach in
+        // ordinary time — and since every handler accrues first, the
+        // loan and its enforcement froze permanently. The accumulator
+        // is u128 now; the checked conversion lives only at the SPL
+        // transfer boundary (see pay_leg / settle_claim).
         loan.accrued_interest = loan
             .accrued_interest
             .checked_add(interest)
@@ -412,10 +416,13 @@ pub struct ClaimLeg<'info> {
 /// (Servicing is vault-level on total collateral — a principal reduction
 /// here does NOT shrink any servicing basis; the basis moves only when
 /// the vault's collateral balance itself moves.)
-fn apply_settlement(loan: &mut Loan, settled: u64) {
+fn apply_settlement(loan: &mut Loan, settled: u128) {
     let interest_part = settled.min(loan.accrued_interest);
     loan.accrued_interest -= interest_part;
-    loan.principal -= settled - interest_part;
+    // settled <= principal + accrued_interest at the single call site
+    // (settle_claim passes paid + shortfall == owed exactly), so the
+    // principal part never exceeds the u64 principal.
+    loan.principal -= (settled - interest_part) as u64;
 }
 
 /// Pay one claim as much of `want` units as `remaining_sol` buys through the
@@ -488,22 +495,24 @@ fn pay_leg<'a>(
 /// non-caller claims are consumed identically.)
 fn settle_claim(
     loan: &mut Loan,
-    owed: u64,
+    owed: u128,
     paid: u64,
     vault: &mut Vault,
     vault_key: Pubkey,
     _is_caller: bool,
 ) {
-    let shortfall = owed - paid;
+    // owed is u128 (Wonder Full fix, Dec 28, 2026 — H-17): the payment
+    // itself is an SPL amount and stays u64; the shortfall absorbs the
+    // full u128 remainder, so a claim whose debt outgrew u64 settles
+    // terminally with its true write-off recorded instead of bricking.
+    let shortfall = owed - paid as u128;
     // Reputation completeness (panel 17b): waterfall payments count
     // toward total_repaid exactly like the repay paths do.
     vault.total_repaid = vault.total_repaid.saturating_add(paid as u128);
-    apply_settlement(loan, paid + shortfall);
+    apply_settlement(loan, paid as u128 + shortfall);
     if shortfall > 0 {
         vault.loans_shorted = vault.loans_shorted.saturating_add(1);
-        vault.total_shortfall = vault
-            .total_shortfall
-            .saturating_add(shortfall as u128);
+        vault.total_shortfall = vault.total_shortfall.saturating_add(shortfall);
         emit!(ShortfallRecorded {
             vault: loan.vault,
             borrower: loan.borrower,
@@ -580,33 +589,51 @@ pub struct WaterfallCtx<'a, 'info> {
 /// before anything settles (panel 11c, at vault level after the Dec 27
 /// owner correction: terminal settlement must not strand the final
 /// servicing interval).
+///
+/// The second return value reports whether any senior on this page was
+/// TERMINALLY settled by this call (Active -> Repaid /
+/// ResolvedUnrecovered). The handlers record it on the surrendering
+/// loan (`pending_senior_settled`, Wonder Full fix H-27): terminal
+/// settlements cannot be unwound, so a surrender under which one has
+/// happened can no longer be cancelled by its holder.
 #[allow(clippy::too_many_arguments)]
 pub fn process_senior_page<'info>(
     vault: &mut Vault,
     wc: &WaterfallCtx<'_, 'info>,
     seniors: &mut [ClaimLeg<'info>],
     block_on_stake: bool,
-) -> Result<usize> {
+) -> Result<(usize, bool)> {
     accrue_vault_servicing(vault, wc.servicing_bps, wc.now)?;
     let mut remaining_sol = vault.liquid_lamports;
     let mut processed = 0usize;
+    let mut any_terminal = false;
     for leg in seniors.iter_mut() {
         if leg.loan.status != LoanStatus::Active {
             processed += 1;
             continue;
         }
         accrue_interest(&mut leg.loan, wc.now)?;
-        let owed = leg
-            .loan
-            .principal
-            .checked_add(leg.loan.accrued_interest)
-            .ok_or(PristineError::Overflow)?;
+        // u128 (H-17): principal + u128 accrued interest; no conversion
+        // error can brick the page.
+        let owed = leg.loan.principal as u128 + leg.loan.accrued_interest;
         if owed == 0 {
             processed += 1;
             continue;
         }
+        // The leg's payment want is an SPL amount (u64). A claim whose
+        // debt exceeds u64 units can never be paid more than u64 units
+        // in one leg anyway; settle_claim records the true u128
+        // remainder as its shortfall.
+        let want = owed.min(u64::MAX as u128) as u64;
         if block_on_stake {
-            let full_cost = quote_sol_for_units(owed, leg.loan.currency_decimals, leg.io.micro_rate)?;
+            // A debt beyond u64 units is certainly not payable in full
+            // from a u64 liquid balance: treat it as unaffordable
+            // rather than quoting the clamped want.
+            let full_cost = if owed > u64::MAX as u128 {
+                u64::MAX
+            } else {
+                quote_sol_for_units(want, leg.loan.currency_decimals, leg.io.micro_rate)?
+            };
             if full_cost > remaining_sol {
                 break;
             }
@@ -614,7 +641,7 @@ pub fn process_senior_page<'info>(
         let (paid, _cost) = pay_leg(
             &leg.loan,
             &leg.io,
-            owed,
+            want,
             &mut remaining_sol,
             vault,
             wc.vault_ai,
@@ -631,12 +658,17 @@ pub fn process_senior_page<'info>(
             break;
         }
         settle_claim(&mut leg.loan, owed, paid, vault, wc.vault_key, false);
+        if leg.loan.status == LoanStatus::Repaid
+            || leg.loan.status == LoanStatus::ResolvedUnrecovered
+        {
+            any_terminal = true;
+        }
         // write the senior claim back to its account
         let mut data = leg.loan_ai.try_borrow_mut_data()?;
         leg.loan.try_serialize(&mut &mut data[..])?;
         processed += 1;
     }
-    Ok(processed)
+    Ok((processed, any_terminal))
 }
 
 /// Settle the surrendering caller's own leg (interest accrued and the
@@ -648,15 +680,15 @@ pub fn settle_caller_leg<'info>(
     wc: &WaterfallCtx<'_, 'info>,
     caller: &mut Loan,
     caller_io: &LegIo<'info>,
-    ask: u64,
+    ask: u128,
 ) -> Result<u64> {
     accrue_interest(caller, wc.now)?;
     accrue_vault_servicing(vault, wc.servicing_bps, wc.now)?;
     let mut remaining_sol = vault.liquid_lamports;
-    let outstanding = caller
-        .principal
-        .checked_add(caller.accrued_interest)
-        .ok_or(PristineError::Overflow)?;
+    // u128 (H-17), same treatment as the senior legs: the payment want
+    // clamps to u64 at the transfer boundary and settle_claim records
+    // the true remainder.
+    let outstanding = caller.principal as u128 + caller.accrued_interest;
     let attempted = if ask == 0 {
         outstanding
     } else {
@@ -665,7 +697,7 @@ pub fn settle_caller_leg<'info>(
     let (paid, _cost) = pay_leg(
         caller,
         caller_io,
-        attempted,
+        attempted.min(u64::MAX as u128) as u64,
         &mut remaining_sol,
         vault,
         wc.vault_ai,
@@ -681,8 +713,12 @@ pub fn settle_caller_leg<'info>(
 }
 
 /// Outstanding balance of a claim projected to `now` (interest accrued, not
-/// yet checkpointed).
-pub fn outstanding_at(loan: &Loan, now: i64) -> Result<u64> {
+/// yet checkpointed). u128 (Wonder Full fix, Dec 28, 2026 — H-17/H-21):
+/// projecting a large legal claim no longer errors Overflow; callers
+/// that feed SPL-amount contexts (gate projections, plan costs) clamp
+/// to u64::MAX at their boundary, which preserves their semantics — a
+/// leg that large is unaffordable in any u64 lamport balance anyway.
+pub fn outstanding_at(loan: &Loan, now: i64) -> Result<u128> {
     let mut interest = loan.accrued_interest;
     if now > loan.last_accrual_ts && loan.principal > 0 && loan.rate_bps > 0 {
         let elapsed = (now - loan.last_accrual_ts) as u128;
@@ -690,16 +726,11 @@ pub fn outstanding_at(loan: &Loan, now: i64) -> Result<u64> {
             loan.principal as u128 * loan.rate_bps as u128 * elapsed,
             BPS_DENOMINATOR * SECONDS_PER_YEAR as u128,
         );
-        // Checked conversion (panel 10b): error instead of wrapping.
-        let delta = u64::try_from(delta).map_err(|_| PristineError::Overflow)?;
         interest = interest
             .checked_add(delta)
             .ok_or(PristineError::Overflow)?;
     }
-    Ok(loan
-        .principal
-        .checked_add(interest)
-        .ok_or(PristineError::Overflow)?)
+    Ok(loan.principal as u128 + interest)
 }
 
 /// Project one leg's (paid_units, sol_spent) against `remaining_sol`,

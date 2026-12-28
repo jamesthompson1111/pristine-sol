@@ -4,10 +4,10 @@
     "name": "pristine_sol",
     "version": "0.1.0",
     "spec": "0.1.0",
-    "description": "Pristine Sol \u2014 perpetual SOL-collateral credit, Solana-native port of Pristine Cash"
+    "description": "Pristine Sol — perpetual SOL-collateral credit, Solana-native port of Pristine Cash"
   },
   "docs": [
-    "Pristine Sol \u2014 perpetual SOL-collateral credit, the Solana-native port of",
+    "Pristine Sol — perpetual SOL-collateral credit, the Solana-native port of",
     "Pristine Cash. No price is read anywhere in this program and no",
     "instruction can force a sale of collateral because a price moved:",
     "enforcement exists only as a claim holder presenting their claim to the",
@@ -192,7 +192,7 @@
       "docs": [
         "Permissionless: once a deactivated stake account is fully inactive,",
         "withdraw it back to the vault's liquid balance. The staking spread",
-        "is taken out of the reward only \u2014 never out of staked principal \u2014",
+        "is taken out of the reward only — never out of staked principal —",
         "and paid to the fee recipient in the same instruction."
       ],
       "discriminator": [
@@ -307,11 +307,102 @@
       "args": []
     },
     {
+      "name": "compact_claim_index",
+      "docs": [
+        "Free claim-index slots held by TERMINAL loans (Wonder Full fix,",
+        "Dec 28, 2026 — H-19b). The index used to be append-only, capping",
+        "a vault at MAX_INDEXED_CLAIMS *lifetime* loans. This crank drops",
+        "entries whose loans are Repaid / ResolvedUnrecovered, preserving",
+        "the order (and therefore the seniority) of everything that",
+        "remains.",
+        "",
+        "Remaining accounts: the loan accounts for a PREFIX of the index",
+        "— the first K entries, in index order. Each passed account is",
+        "verified as the PDA of its entry's loan id, program-owned, of",
+        "this vault, and matching the entry; an entry in the window is",
+        "removed only if its loan is terminal. Entries beyond the window",
+        "are untouched, so the crank pages like settlement does. Barred",
+        "while a surrender pends: index positions are load-bearing for",
+        "the pending settlement's cursor."
+      ],
+      "discriminator": [
+        43,
+        69,
+        194,
+        38,
+        253,
+        243,
+        244,
+        64
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.borrower",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claim_index",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109,
+                  95,
+                  105,
+                  110,
+                  100,
+                  101,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "crank",
+          "docs": [
+            "Permissionless crank: every removal is proven against the loan",
+            "account itself, so anyone may pay for the compaction."
+          ],
+          "signer": true
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "complete_surrender",
       "docs": [
         "Permissionless completion of a pending surrender. Each call",
-        "carries ONE PAGE of senior claims \u2014 the next slice of the claim",
-        "index at the vault's settlement cursor \u2014 and advances the cursor;",
+        "carries ONE PAGE of senior claims — the next slice of the claim",
+        "index at the vault's settlement cursor — and advances the cursor;",
         "the caller's own leg settles only once the cursor has covered",
         "every senior ahead of it (panel 1+2). If stake is still locked",
         "that could cover the remaining plan, the final page fails with",
@@ -725,7 +816,7 @@
       "docs": [
         "Deposit SOL collateral. Whole tranches of the post-deposit liquid",
         "balance are delegated to the protocol validator IN THE SAME",
-        "instruction \u2014 all collateral auto-stakes on deposit. The sub-tranche",
+        "instruction — all collateral auto-stakes on deposit. The sub-tranche",
         "remainder stays liquid. While a surrender pends on the vault, the",
         "staking step is frozen (deposit still lands, as liquid).",
         "",
@@ -734,7 +825,7 @@
         "already delegated, so sub-tranche deposits accumulate toward the",
         "next full tranche. Each new stake account is funded with",
         "tranche + its rent-exempt reserve, so the delegated amount itself",
-        "meets the Stake program's minimum delegation \u2014 a deposit forming",
+        "meets the Stake program's minimum delegation — a deposit forming",
         "exactly one tranche no longer reverts. If this deposit plus the",
         "liquid already in the vault cannot cover tranche + rent, nothing",
         "stakes this time and the whole deposit lands liquid.",
@@ -864,8 +955,8 @@
         "A lender funds the borrower's posted terms, unchanged. Funding takes",
         "no term parameters: the lender disburses exactly the posted amount,",
         "and the origination fee is netted out of that funding as it passes",
-        "through \u2014 the fee recipient receives the fee and the borrower",
-        "receives amount \u2212 fee, in the same transaction (owner ruling,",
+        "through — the fee recipient receives the fee and the borrower",
+        "receives amount − fee, in the same transaction (owner ruling,",
         "Dec 27, 2026). Funding requires nothing from the borrower beyond",
         "their posted offer: no fee payment, no SPL delegate, no signature.",
         "The loan's principal (the repayment obligation) stays the full",
@@ -1384,7 +1475,7 @@
         "Direct repayment of a claim, in the loan currency, paid to the",
         "claim's CURRENT holder. Interest settles first. The borrower's",
         "accrued vault-level servicing is drawn from liquid collateral in",
-        "the same transaction (never netted out of the payment \u2014 the payment",
+        "the same transaction (never netted out of the payment — the payment",
         "arrives whole). Repaying a pending claim in full auto-satisfies the",
         "pending surrender."
       ],
@@ -1538,8 +1629,8 @@
         "",
         "Remaining accounts: the loan account of EVERY claim ahead of this",
         "one in the vault's claim index, in index order. The set is proven",
-        "complete against the index (panel 1) \u2014 omitting a senior is a",
-        "hard error, not a silent pass \u2014 and any still-Active senior",
+        "complete against the index (panel 1) — omitting a senior is a",
+        "hard error, not a silent pass — and any still-Active senior",
         "blocks the repayment. While a surrender pends on the vault this",
         "instruction refuses outright (panel 3): collateral may not be",
         "drained ahead of the pending waterfall."
@@ -2034,12 +2125,12 @@
         "settles terminally with what is liquid.",
         "",
         "Zero-recovery gate (owner-directed, Dec 27, 2026): a surrender that",
-        "would pay the surrendering holder NOTHING \u2014 collateral covers only",
-        "the seniors, or less \u2014 is refused with `SurrenderRecoversNothing`",
+        "would pay the surrendering holder NOTHING — collateral covers only",
+        "the seniors, or less — is refused with `SurrenderRecoversNothing`",
         "before anything moves or pends. Any recovery above zero, however",
         "partial, remains callable; there is no full-payment gate.",
         "",
-        "Remaining accounts: ONE PAGE of senior claims \u2014 for each, a quad",
+        "Remaining accounts: ONE PAGE of senior claims — for each, a quad",
         "of [loan account, holder token account, rate account, adapter",
         "holdings account]. The page must be exactly the next slice of the",
         "vault's claim index ahead of the caller, in index order: the",
@@ -2393,8 +2484,8 @@
       "name": "update_fees",
       "docs": [
         "The fee ratchet: every value may only move DOWN from its current",
-        "setting (and never above the clean-stack maximum). A raise \u2014 including",
-        "raising back after a lowering \u2014 fails."
+        "setting (and never above the clean-stack maximum). A raise — including",
+        "raising back after a lowering — fails."
       ],
       "discriminator": [
         225,
@@ -3185,6 +3276,11 @@
       "code": 6038,
       "name": "InvalidHolder",
       "msg": "new holder must be a signable on-curve key, not a PDA or the vault"
+    },
+    {
+      "code": 6039,
+      "name": "SeniorSettledUnderPending",
+      "msg": "a senior claim was terminally settled under this pending surrender; it can no longer be cancelled"
     }
   ],
   "types": [
@@ -3212,7 +3308,7 @@
       "name": "ClaimIndex",
       "docs": [
         "The vault's ordered claim index: loan ids in strict priority order",
-        "(ascending (rank, loan_id) \u2014 funding order). This is the on-chain",
+        "(ascending (rank, loan_id) — funding order). This is the on-chain",
         "source of truth for seniority COMPLETENESS: surrender / completion",
         "pages and collateral repayments are validated against slices of this",
         "index, never against caller-supplied lists alone, so a senior can no",
@@ -3339,7 +3435,7 @@
         "accrual, seniority and the surrender rules, so the claim is a",
         "program-owned account whose `holder` field is authoritative and which",
         "moves only through `transfer_claim`.",
-        "The PDA address (vault, loan_id) is the claim's identity \u2014 the analogue",
+        "The PDA address (vault, loan_id) is the claim's identity — the analogue",
         "of the EVM claim NFT's tokenId."
       ],
       "type": {
@@ -3404,13 +3500,22 @@
             "name": "unlock_time",
             "docs": [
               "funding time + borrower's lockout years. Surrender is refused before",
-              "this instant \u2014 the program will not accept the instrument early."
+              "this instant — the program will not accept the instrument early."
             ],
             "type": "i64"
           },
           {
             "name": "accrued_interest",
-            "type": "u64"
+            "docs": [
+              "u128 (Wonder Full fix, Dec 28, 2026 — H-17/H-21): at legal terms",
+              "(100%/yr, up to 100-year lockouts, high-decimals mints) accrued",
+              "interest exceeds u64 in ordinary time; as a u64 every accrual",
+              "touch errored Overflow and the loan — and its enforcement —",
+              "froze permanently. Interest accrues in u128 end to end; checked",
+              "conversion to u64 happens only at the SPL transfer boundary",
+              "(payments themselves are u64 amounts)."
+            ],
+            "type": "u128"
           },
           {
             "name": "last_accrual_ts",
@@ -3428,9 +3533,24 @@
             "name": "pending_ask",
             "docs": [
               "Valid while status == PendingSurrender: the amount (currency units)",
-              "the surrendering holder asked for; 0 = the full claim."
+              "the surrendering holder asked for; 0 = the full claim. u128 for",
+              "the same reason as `accrued_interest`: the ask is capped by the",
+              "claim's outstanding, which is now a u128 quantity."
             ],
-            "type": "u64"
+            "type": "u128"
+          },
+          {
+            "name": "pending_senior_settled",
+            "docs": [
+              "Valid while status == PendingSurrender (Wonder Full fix, Dec 28,",
+              "2026 — H-27): true once any senior claim has been TERMINALLY",
+              "settled (paid in full or written off short) under this pending",
+              "surrender. Terminal settlements cannot be unwound, so once this",
+              "is set `cancel_pending_surrender` is barred — the surrender must",
+              "complete (or be released by the zero-recovery gate, which is the",
+              "program's own remedy, not a holder walk-back)."
+            ],
+            "type": "bool"
           },
           {
             "name": "bump",
@@ -3501,8 +3621,8 @@
     {
       "name": "Offer",
       "docs": [
-        "A borrower's posted terms. The term sheet is exactly four fields \u2014",
-        "currency, amount, rate, lockout years \u2014 and a lender's only action is to",
+        "A borrower's posted terms. The term sheet is exactly four fields —",
+        "currency, amount, rate, lockout years — and a lender's only action is to",
         "fund them unchanged."
       ],
       "type": {
@@ -3746,7 +3866,7 @@
             "docs": [
               "Unix timestamp of the last `set_rate` for this mint, so consumers",
               "can judge freshness. (Settlements additionally snapshot the rate",
-              "when a surrender opens \u2014 see ClaimIndex.)"
+              "when a surrender opens — see ClaimIndex.)"
             ],
             "type": "i64"
           },
@@ -3843,7 +3963,12 @@
           },
           {
             "name": "amount",
-            "type": "u64"
+            "docs": [
+              "u128 (Wonder Full fix, Dec 28, 2026 — H-17): a written-off",
+              "balance is principal + accrued interest, and the interest side",
+              "is a u128 quantity now."
+            ],
+            "type": "u128"
           }
         ]
       }
@@ -3924,7 +4049,7 @@
             "name": "delegated_lamports",
             "docs": [
               "Delegated stake principal inside the account (principal minus the",
-              "rent-exempt reserve) \u2014 what the Stake program actually delegates."
+              "rent-exempt reserve) — what the Stake program actually delegates."
             ],
             "type": "u64"
           },
@@ -4109,8 +4234,8 @@
               "Aggregate accrued-but-unpaid servicing for this vault. Servicing",
               "is ONE vault-level accrual (owner correction, Dec 27 2026): it",
               "accrues at the servicing rate on the vault's ENTIRE collateral",
-              "balance (liquid + staked lamports) \u2014 the loans have the entire",
-              "collateral available \u2014 and only while at least one loan is",
+              "balance (liquid + staked lamports) — the loans have the entire",
+              "collateral available — and only while at least one loan is",
               "active. There is no per-loan servicing basis and no stacking",
               "across concurrent loans."
             ],

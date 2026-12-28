@@ -80,4 +80,6 @@ pub enum PristineError {
     SnapshotFull,
     #[msg("new holder must be a signable on-curve key, not a PDA or the vault")]
     InvalidHolder,
+    #[msg("a senior claim was terminally settled under this pending surrender; it can no longer be cancelled")]
+    SeniorSettledUnderPending,
 }

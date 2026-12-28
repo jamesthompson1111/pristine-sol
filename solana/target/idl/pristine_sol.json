@@ -1,0 +1,4365 @@
+{
+  "address": "4RTtL79xZ26A9RW1cDDngj89XuhZL6Zrw5MLJU9HxKgu",
+  "metadata": {
+    "name": "pristine_sol",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Pristine Sol — perpetual SOL-collateral credit, Solana-native port of Pristine Cash"
+  },
+  "docs": [
+    "Pristine Sol — perpetual SOL-collateral credit, the Solana-native port of",
+    "Pristine Cash. No price is read anywhere in this program and no",
+    "instruction can force a sale of collateral because a price moved:",
+    "enforcement exists only as a claim holder presenting their claim to the",
+    "vault after that claim's own borrower-set lockout has run out."
+  ],
+  "instructions": [
+    {
+      "name": "cancel_offer",
+      "discriminator": [
+        92,
+        203,
+        223,
+        40,
+        92,
+        89,
+        53,
+        119
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "borrower"
+              }
+            ]
+          }
+        },
+        {
+          "name": "offer",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "offer.offer_id",
+                "account": "Offer"
+              }
+            ]
+          }
+        },
+        {
+          "name": "borrower",
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "cancel_pending_surrender",
+      "docs": [
+        "The holder of a pending claim may withdraw the presentation before",
+        "it completes; the instrument returns to live status. (Any stake",
+        "already deactivated for it simply becomes collectable to liquid.)"
+      ],
+      "discriminator": [
+        175,
+        81,
+        204,
+        22,
+        64,
+        198,
+        137,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.borrower",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "loan.loan_id",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claim_index",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109,
+                  95,
+                  105,
+                  110,
+                  100,
+                  101,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder",
+          "signer": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "collect_stake",
+      "docs": [
+        "Permissionless: once a deactivated stake account is fully inactive,",
+        "withdraw it back to the vault's liquid balance. The staking spread",
+        "is taken out of the reward only — never out of staked principal —",
+        "and paid to the fee recipient in the same instruction."
+      ],
+      "discriminator": [
+        152,
+        72,
+        39,
+        87,
+        198,
+        163,
+        206,
+        18
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.borrower",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "stake_position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  116,
+                  97,
+                  107,
+                  101,
+                  95,
+                  112,
+                  111,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "stake_position.position_id",
+                "account": "StakePosition"
+              }
+            ]
+          }
+        },
+        {
+          "name": "stake_account",
+          "writable": true
+        },
+        {
+          "name": "fee_recipient",
+          "writable": true
+        },
+        {
+          "name": "crank",
+          "signer": true
+        },
+        {
+          "name": "clock",
+          "address": "SysvarC1ock11111111111111111111111111111111"
+        },
+        {
+          "name": "stake_history"
+        },
+        {
+          "name": "stake_program",
+          "address": "Stake11111111111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "compact_claim_index",
+      "docs": [
+        "Free claim-index slots held by TERMINAL loans (Wonder Full fix,",
+        "Dec 28, 2026 — H-19b). The index used to be append-only, capping",
+        "a vault at MAX_INDEXED_CLAIMS *lifetime* loans. This crank drops",
+        "entries whose loans are Repaid / ResolvedUnrecovered, preserving",
+        "the order (and therefore the seniority) of everything that",
+        "remains.",
+        "",
+        "Remaining accounts: the loan accounts for a PREFIX of the index",
+        "— the first K entries, in index order. Each passed account is",
+        "verified as the PDA of its entry's loan id, program-owned, of",
+        "this vault, and matching the entry; an entry in the window is",
+        "removed only if its loan is terminal. Entries beyond the window",
+        "are untouched, so the crank pages like settlement does. Barred",
+        "while a surrender pends: index positions are load-bearing for",
+        "the pending settlement's cursor."
+      ],
+      "discriminator": [
+        43,
+        69,
+        194,
+        38,
+        253,
+        243,
+        244,
+        64
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.borrower",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claim_index",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109,
+                  95,
+                  105,
+                  110,
+                  100,
+                  101,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "crank",
+          "docs": [
+            "Permissionless crank: every removal is proven against the loan",
+            "account itself, so anyone may pay for the compaction."
+          ],
+          "signer": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "complete_surrender",
+      "docs": [
+        "Permissionless completion of a pending surrender. Each call",
+        "carries ONE PAGE of senior claims — the next slice of the claim",
+        "index at the vault's settlement cursor — and advances the cursor;",
+        "the caller's own leg settles only once the cursor has covered",
+        "every senior ahead of it (panel 1+2). If stake is still locked",
+        "that could cover the remaining plan, the final page fails with",
+        "StillPending; if total collateral genuinely cannot cover it, the",
+        "waterfall settles terminally with what is liquid."
+      ],
+      "discriminator": [
+        235,
+        116,
+        110,
+        93,
+        171,
+        110,
+        120,
+        51
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.borrower",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "loan.loan_id",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "crank",
+          "docs": [
+            "Permissionless crank: anyone may complete a pending surrender."
+          ],
+          "signer": true
+        },
+        {
+          "name": "holder_token",
+          "writable": true
+        },
+        {
+          "name": "adapter",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "adapter_sink",
+          "docs": [
+            "proceeds; it is never passed to a CPI (see mock_swap_pay)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114,
+                  95,
+                  115,
+                  105,
+                  110,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "adapter_holdings",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114,
+                  95,
+                  104,
+                  111,
+                  108,
+                  100,
+                  105,
+                  110,
+                  103,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.currency_mint",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "rate",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  97,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.currency_mint",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claim_index",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109,
+                  95,
+                  105,
+                  110,
+                  100,
+                  101,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "clock",
+          "address": "SysvarC1ock11111111111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_vault",
+      "discriminator": [
+        29,
+        237,
+        247,
+        208,
+        193,
+        82,
+        54,
+        135
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "borrower"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claim_index",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109,
+                  95,
+                  105,
+                  110,
+                  100,
+                  101,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "borrower",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "deactivate_stake",
+      "docs": [
+        "Deactivate one stake position. The borrower may do this any time;",
+        "anyone may do it while a surrender pends on the vault (the crank",
+        "that moves a pending call toward completion)."
+      ],
+      "discriminator": [
+        165,
+        158,
+        229,
+        97,
+        168,
+        220,
+        187,
+        225
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.borrower",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "stake_position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  116,
+                  97,
+                  107,
+                  101,
+                  95,
+                  112,
+                  111,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "stake_position.position_id",
+                "account": "StakePosition"
+              }
+            ]
+          }
+        },
+        {
+          "name": "stake_account",
+          "docs": [
+            "checked by constraint, state is enforced by the Stake program."
+          ],
+          "writable": true
+        },
+        {
+          "name": "crank",
+          "signer": true
+        },
+        {
+          "name": "clock",
+          "address": "SysvarC1ock11111111111111111111111111111111"
+        },
+        {
+          "name": "stake_program",
+          "address": "Stake11111111111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "deposit",
+      "docs": [
+        "Deposit SOL collateral. Whole tranches of the post-deposit liquid",
+        "balance are delegated to the protocol validator IN THE SAME",
+        "instruction — all collateral auto-stakes on deposit. The sub-tranche",
+        "remainder stays liquid. While a surrender pends on the vault, the",
+        "staking step is frozen (deposit still lands, as liquid).",
+        "",
+        "Tranche math (panel 9): the DELEGATED target is the tranche",
+        "multiple of the combined post-deposit balance minus what is",
+        "already delegated, so sub-tranche deposits accumulate toward the",
+        "next full tranche. Each new stake account is funded with",
+        "tranche + its rent-exempt reserve, so the delegated amount itself",
+        "meets the Stake program's minimum delegation — a deposit forming",
+        "exactly one tranche no longer reverts. If this deposit plus the",
+        "liquid already in the vault cannot cover tranche + rent, nothing",
+        "stakes this time and the whole deposit lands liquid.",
+        "",
+        "Funding route: the stake account's create_account is funded by",
+        "the borrower out of this deposit; any shortfall (the part of the",
+        "tranche that comes from lamports already sitting in the vault) is",
+        "topped up from the vault by direct lamport move before the",
+        "account is initialized and delegated (see",
+        "create_and_delegate_stake)."
+      ],
+      "discriminator": [
+        242,
+        35,
+        198,
+        137,
+        82,
+        225,
+        242,
+        182
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "borrower"
+              }
+            ]
+          }
+        },
+        {
+          "name": "borrower",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "stake_position",
+          "docs": [
+            "id; created and validated inside the handler, and only touched when",
+            "the deposit actually stakes."
+          ],
+          "writable": true
+        },
+        {
+          "name": "stake_account",
+          "docs": [
+            "the Stake program via CPI inside the handler when staking fires."
+          ],
+          "writable": true
+        },
+        {
+          "name": "validator_vote",
+          "docs": [
+            "config inside the handler when staking fires."
+          ]
+        },
+        {
+          "name": "rent",
+          "address": "SysvarRent111111111111111111111111111111111"
+        },
+        {
+          "name": "clock",
+          "address": "SysvarC1ock11111111111111111111111111111111"
+        },
+        {
+          "name": "stake_history"
+        },
+        {
+          "name": "stake_config"
+        },
+        {
+          "name": "stake_program",
+          "address": "Stake11111111111111111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "fund_offer",
+      "docs": [
+        "A lender funds the borrower's posted terms, unchanged. Funding takes",
+        "no term parameters: the lender disburses exactly the posted amount,",
+        "and the origination fee is netted out of that funding as it passes",
+        "through — the fee recipient receives the fee and the borrower",
+        "receives amount − fee, in the same transaction (owner ruling,",
+        "Dec 27, 2026). Funding requires nothing from the borrower beyond",
+        "their posted offer: no fee payment, no SPL delegate, no signature.",
+        "The loan's principal (the repayment obligation) stays the full",
+        "posted amount; the fee is a funding haircut, not a reduction."
+      ],
+      "discriminator": [
+        128,
+        209,
+        213,
+        129,
+        94,
+        209,
+        230,
+        219
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.borrower",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "offer",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "offer.offer_id",
+                "account": "Offer"
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "vault.loan_count",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lender",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "lender_token",
+          "writable": true
+        },
+        {
+          "name": "borrower_account"
+        },
+        {
+          "name": "borrower_token",
+          "writable": true
+        },
+        {
+          "name": "fee_recipient_account"
+        },
+        {
+          "name": "fee_token",
+          "writable": true
+        },
+        {
+          "name": "rate",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  97,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "offer.currency_mint",
+                "account": "Offer"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claim_index",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109,
+                  95,
+                  105,
+                  110,
+                  100,
+                  101,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "clock",
+          "address": "SysvarC1ock11111111111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "init_adapter_holdings",
+      "discriminator": [
+        87,
+        114,
+        77,
+        148,
+        214,
+        108,
+        52,
+        180
+      ],
+      "accounts": [
+        {
+          "name": "adapter",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "holdings",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114,
+                  95,
+                  104,
+                  111,
+                  108,
+                  100,
+                  105,
+                  110,
+                  103,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize_adapter",
+      "discriminator": [
+        220,
+        38,
+        219,
+        51,
+        46,
+        10,
+        185,
+        59
+      ],
+      "accounts": [
+        {
+          "name": "adapter",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize_protocol",
+      "discriminator": [
+        188,
+        233,
+        252,
+        106,
+        134,
+        146,
+        202,
+        91
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "fee_recipient",
+          "type": "pubkey"
+        },
+        {
+          "name": "validator_vote",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "post_offer",
+      "docs": [
+        "The borrower posts terms on their own vault. The term sheet is",
+        "exactly: currency, amount, rate, lockout years."
+      ],
+      "discriminator": [
+        73,
+        150,
+        193,
+        114,
+        200,
+        133,
+        74,
+        58
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "borrower"
+              }
+            ]
+          }
+        },
+        {
+          "name": "offer",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "vault.offer_count",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "borrower",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "clock",
+          "address": "SysvarC1ock11111111111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "currency_mint",
+          "type": "pubkey"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "rate_bps",
+          "type": "u32"
+        },
+        {
+          "name": "lockout_years",
+          "type": "u32"
+        },
+        {
+          "name": "expires_at",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "repay",
+      "docs": [
+        "Direct repayment of a claim, in the loan currency, paid to the",
+        "claim's CURRENT holder. Interest settles first. The borrower's",
+        "accrued vault-level servicing is drawn from liquid collateral in",
+        "the same transaction (never netted out of the payment — the payment",
+        "arrives whole). Repaying a pending claim in full auto-satisfies the",
+        "pending surrender."
+      ],
+      "discriminator": [
+        234,
+        103,
+        67,
+        82,
+        208,
+        234,
+        219,
+        166
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.borrower",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "loan.loan_id",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "payer_token",
+          "writable": true
+        },
+        {
+          "name": "holder_token",
+          "writable": true
+        },
+        {
+          "name": "fee_recipient",
+          "writable": true
+        },
+        {
+          "name": "claim_index",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109,
+                  95,
+                  105,
+                  110,
+                  100,
+                  101,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "clock",
+          "address": "SysvarC1ock11111111111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "repay_from_collateral",
+      "docs": [
+        "Collateral-funded repayment of the SENIOR claim only: the vault",
+        "sells its own SOL through the adapter and pays the senior holder,",
+        "bounded by the borrower's maximum SOL input.",
+        "",
+        "Remaining accounts: the loan account of EVERY claim ahead of this",
+        "one in the vault's claim index, in index order. The set is proven",
+        "complete against the index (panel 1) — omitting a senior is a",
+        "hard error, not a silent pass — and any still-Active senior",
+        "blocks the repayment. While a surrender pends on the vault this",
+        "instruction refuses outright (panel 3): collateral may not be",
+        "drained ahead of the pending waterfall."
+      ],
+      "discriminator": [
+        18,
+        238,
+        49,
+        67,
+        209,
+        73,
+        127,
+        41
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "borrower"
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "loan.loan_id",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "borrower",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "adapter",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "adapter_sink",
+          "docs": [
+            "proceeds; it is never passed to a CPI (see mock_swap_pay)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114,
+                  95,
+                  115,
+                  105,
+                  110,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "adapter_holdings",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114,
+                  95,
+                  104,
+                  111,
+                  108,
+                  100,
+                  105,
+                  110,
+                  103,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.currency_mint",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "rate",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  97,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.currency_mint",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder_token",
+          "writable": true
+        },
+        {
+          "name": "fee_recipient",
+          "writable": true
+        },
+        {
+          "name": "claim_index",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109,
+                  95,
+                  105,
+                  110,
+                  100,
+                  101,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "clock",
+          "address": "SysvarC1ock11111111111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "currency_amount",
+          "type": "u64"
+        },
+        {
+          "name": "max_sol_in",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "set_fee_recipient",
+      "discriminator": [
+        227,
+        18,
+        215,
+        42,
+        237,
+        246,
+        151,
+        66
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "protocol"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "fee_recipient",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "set_mint_allowance",
+      "docs": [
+        "Manage the protocol mint allowlist (panel 15). While the list is",
+        "empty every mint is allowed; once non-empty, only listed mints",
+        "may be posted or funded."
+      ],
+      "discriminator": [
+        79,
+        164,
+        40,
+        132,
+        33,
+        205,
+        53,
+        210
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "protocol"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "mint",
+          "type": "pubkey"
+        },
+        {
+          "name": "allowed",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "set_rate",
+      "discriminator": [
+        99,
+        58,
+        170,
+        238,
+        160,
+        120,
+        74,
+        11
+      ],
+      "accounts": [
+        {
+          "name": "adapter",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "rate",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  97,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "clock",
+          "address": "SysvarC1ock11111111111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "micro_lamports_per_whole_token",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "set_validator",
+      "discriminator": [
+        150,
+        135,
+        78,
+        171,
+        156,
+        91,
+        161,
+        221
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "protocol"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "validator_vote",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "surrender_claim",
+      "docs": [
+        "Enforcement, and the only enforcement there is: the claim holder",
+        "presents the claim to the vault after its own lockout has run out.",
+        "Before the unlock the program refuses the instrument outright. If",
+        "liquid collateral covers the waterfall, it runs now; if collateral",
+        "is staked, the surrender pends while stake exits run; if total",
+        "collateral cannot cover the plan even unstaked, the waterfall",
+        "settles terminally with what is liquid.",
+        "",
+        "Zero-recovery gate (owner-directed, Dec 27, 2026): a surrender that",
+        "would pay the surrendering holder NOTHING — collateral covers only",
+        "the seniors, or less — is refused with `SurrenderRecoversNothing`",
+        "before anything moves or pends. Any recovery above zero, however",
+        "partial, remains callable; there is no full-payment gate.",
+        "",
+        "Remaining accounts: ONE PAGE of senior claims — for each, a quad",
+        "of [loan account, holder token account, rate account, adapter",
+        "holdings account]. The page must be exactly the next slice of the",
+        "vault's claim index ahead of the caller, in index order: the",
+        "index proves completeness, so a senior can no longer be omitted",
+        "(panel 1), and paging means any senior count fits the account",
+        "limits (panel 2). If the page covers every senior, settlement",
+        "completes in this instruction; otherwise it pends at the cursor",
+        "and `complete_surrender` carries the next pages."
+      ],
+      "discriminator": [
+        123,
+        2,
+        31,
+        70,
+        223,
+        143,
+        113,
+        180
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.borrower",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "loan.loan_id",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder",
+          "signer": true
+        },
+        {
+          "name": "holder_token",
+          "writable": true
+        },
+        {
+          "name": "adapter",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "adapter_sink",
+          "docs": [
+            "proceeds; it is never passed to a CPI (see mock_swap_pay)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114,
+                  95,
+                  115,
+                  105,
+                  110,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "adapter_holdings",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114,
+                  95,
+                  104,
+                  111,
+                  108,
+                  100,
+                  105,
+                  110,
+                  103,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.currency_mint",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "rate",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  97,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "loan.currency_mint",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claim_index",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  97,
+                  105,
+                  109,
+                  95,
+                  105,
+                  110,
+                  100,
+                  101,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "clock",
+          "address": "SysvarC1ock11111111111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "ask",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "transfer_claim",
+      "docs": [
+        "The ONLY way a claim changes hands. The claim moves WHOLE: no fee is",
+        "taken, its outstanding balance (principal + interest) and rank arrive",
+        "unchanged, and no new claim is created. Only the claim's `holder`",
+        "field changes (after interest and servicing are accrued to date)."
+      ],
+      "discriminator": [
+        190,
+        229,
+        135,
+        67,
+        144,
+        145,
+        202,
+        253
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.borrower",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "loan",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "loan.loan_id",
+                "account": "Loan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "clock",
+          "address": "SysvarC1ock11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "new_holder",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "update_fees",
+      "docs": [
+        "The fee ratchet: every value may only move DOWN from its current",
+        "setting (and never above the clean-stack maximum). A raise — including",
+        "raising back after a lowering — fails."
+      ],
+      "discriminator": [
+        225,
+        27,
+        13,
+        6,
+        69,
+        84,
+        172,
+        191
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "protocol"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "origination_bps",
+          "type": "u16"
+        },
+        {
+          "name": "servicing_bps",
+          "type": "u16"
+        },
+        {
+          "name": "staking_spread_bps",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "withdraw",
+      "docs": [
+        "Debt-free withdrawal of liquid collateral. Accrued servicing is",
+        "settled to the fee recipient first (drawn from liquid, capped at the",
+        "accrued aggregate), then the borrower withdraws. The aggregate is",
+        "complete by construction: withdrawal requires zero outstanding",
+        "loans, and the terminal settlement that closed the last loan",
+        "checkpointed the vault-level accrual up to that moment (panel",
+        "11a/11c at vault level), so no final interval is stranded here."
+      ],
+      "discriminator": [
+        183,
+        18,
+        70,
+        156,
+        148,
+        109,
+        161,
+        34
+      ],
+      "accounts": [
+        {
+          "name": "protocol",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "borrower"
+              }
+            ]
+          }
+        },
+        {
+          "name": "borrower",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "fee_recipient",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "withdraw_adapter_sink",
+      "docs": [
+        "Authority-only exit for the adapter sink (panel 14): mock-adapter",
+        "sale proceeds accumulate in the sink PDA; this is the route that",
+        "lets the adapter authority withdraw them. While the mock lives,",
+        "proceeds are never trapped."
+      ],
+      "discriminator": [
+        190,
+        253,
+        83,
+        119,
+        156,
+        82,
+        242,
+        211
+      ],
+      "accounts": [
+        {
+          "name": "adapter",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "adapter_sink",
+          "docs": [
+            "it signs the withdrawal via its PDA seeds."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  100,
+                  97,
+                  112,
+                  116,
+                  101,
+                  114,
+                  95,
+                  115,
+                  105,
+                  110,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "destination",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "ClaimIndex",
+      "discriminator": [
+        5,
+        226,
+        148,
+        122,
+        145,
+        0,
+        53,
+        235
+      ]
+    },
+    {
+      "name": "Loan",
+      "discriminator": [
+        20,
+        195,
+        70,
+        117,
+        165,
+        227,
+        182,
+        1
+      ]
+    },
+    {
+      "name": "MockAdapter",
+      "discriminator": [
+        232,
+        177,
+        100,
+        251,
+        195,
+        27,
+        218,
+        126
+      ]
+    },
+    {
+      "name": "Offer",
+      "discriminator": [
+        215,
+        88,
+        60,
+        71,
+        170,
+        162,
+        73,
+        229
+      ]
+    },
+    {
+      "name": "Protocol",
+      "discriminator": [
+        45,
+        39,
+        101,
+        43,
+        115,
+        72,
+        131,
+        40
+      ]
+    },
+    {
+      "name": "Rate",
+      "discriminator": [
+        171,
+        48,
+        95,
+        14,
+        112,
+        112,
+        23,
+        79
+      ]
+    },
+    {
+      "name": "StakePosition",
+      "discriminator": [
+        78,
+        165,
+        30,
+        111,
+        171,
+        125,
+        11,
+        220
+      ]
+    },
+    {
+      "name": "Vault",
+      "discriminator": [
+        211,
+        8,
+        232,
+        43,
+        2,
+        152,
+        117,
+        119
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "AdapterSinkWithdrawn",
+      "discriminator": [
+        180,
+        238,
+        185,
+        169,
+        200,
+        51,
+        153,
+        45
+      ]
+    },
+    {
+      "name": "ClaimTransferred",
+      "discriminator": [
+        29,
+        3,
+        251,
+        93,
+        17,
+        233,
+        35,
+        36
+      ]
+    },
+    {
+      "name": "Deposited",
+      "discriminator": [
+        111,
+        141,
+        26,
+        45,
+        161,
+        35,
+        100,
+        57
+      ]
+    },
+    {
+      "name": "FeesUpdated",
+      "discriminator": [
+        65,
+        34,
+        234,
+        59,
+        248,
+        242,
+        101,
+        118
+      ]
+    },
+    {
+      "name": "MintAllowanceSet",
+      "discriminator": [
+        71,
+        206,
+        97,
+        52,
+        22,
+        133,
+        194,
+        49
+      ]
+    },
+    {
+      "name": "OfferCancelled",
+      "discriminator": [
+        45,
+        42,
+        175,
+        214,
+        51,
+        192,
+        154,
+        9
+      ]
+    },
+    {
+      "name": "OfferFunded",
+      "discriminator": [
+        199,
+        106,
+        122,
+        179,
+        106,
+        130,
+        38,
+        148
+      ]
+    },
+    {
+      "name": "OfferPosted",
+      "discriminator": [
+        213,
+        49,
+        239,
+        221,
+        100,
+        153,
+        210,
+        32
+      ]
+    },
+    {
+      "name": "ProtocolInitialized",
+      "discriminator": [
+        173,
+        122,
+        168,
+        254,
+        9,
+        118,
+        76,
+        132
+      ]
+    },
+    {
+      "name": "Repayment",
+      "discriminator": [
+        96,
+        27,
+        117,
+        14,
+        106,
+        94,
+        231,
+        43
+      ]
+    },
+    {
+      "name": "ServicingSettled",
+      "discriminator": [
+        237,
+        247,
+        189,
+        160,
+        38,
+        251,
+        65,
+        130
+      ]
+    },
+    {
+      "name": "ShortfallRecorded",
+      "discriminator": [
+        249,
+        230,
+        31,
+        69,
+        159,
+        34,
+        8,
+        147
+      ]
+    },
+    {
+      "name": "StakeCollected",
+      "discriminator": [
+        192,
+        45,
+        87,
+        101,
+        235,
+        145,
+        72,
+        6
+      ]
+    },
+    {
+      "name": "StakeDeactivated",
+      "discriminator": [
+        202,
+        88,
+        80,
+        236,
+        248,
+        129,
+        102,
+        236
+      ]
+    },
+    {
+      "name": "SurrenderCancelled",
+      "discriminator": [
+        144,
+        77,
+        5,
+        248,
+        248,
+        152,
+        99,
+        38
+      ]
+    },
+    {
+      "name": "SurrenderExecuted",
+      "discriminator": [
+        141,
+        103,
+        174,
+        141,
+        163,
+        153,
+        207,
+        46
+      ]
+    },
+    {
+      "name": "SurrenderPending",
+      "discriminator": [
+        153,
+        28,
+        234,
+        206,
+        60,
+        186,
+        116,
+        95
+      ]
+    },
+    {
+      "name": "VaultCreated",
+      "discriminator": [
+        117,
+        25,
+        120,
+        254,
+        75,
+        236,
+        78,
+        115
+      ]
+    },
+    {
+      "name": "WaterfallPayment",
+      "discriminator": [
+        180,
+        73,
+        168,
+        117,
+        9,
+        218,
+        182,
+        168
+      ]
+    },
+    {
+      "name": "Withdrawn",
+      "discriminator": [
+        20,
+        89,
+        223,
+        198,
+        194,
+        124,
+        219,
+        13
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "FeeRaiseNotAllowed",
+      "msg": "fee values may only be lowered, never raised"
+    },
+    {
+      "code": 6001,
+      "name": "FeeAboveCap",
+      "msg": "fee value exceeds the clean-stack hard maximum"
+    },
+    {
+      "code": 6002,
+      "name": "LockoutTooLong",
+      "msg": "lockout exceeds the 100-year sanity cap"
+    },
+    {
+      "code": 6003,
+      "name": "ZeroAmount",
+      "msg": "amount must be greater than zero"
+    },
+    {
+      "code": 6004,
+      "name": "OfferClosed",
+      "msg": "offer is not open"
+    },
+    {
+      "code": 6005,
+      "name": "OfferExpired",
+      "msg": "offer has expired"
+    },
+    {
+      "code": 6006,
+      "name": "NotBorrower",
+      "msg": "signer is not the vault borrower"
+    },
+    {
+      "code": 6007,
+      "name": "NotHolder",
+      "msg": "signer is not the claim holder"
+    },
+    {
+      "code": 6008,
+      "name": "LockoutActive",
+      "msg": "lockout active: the program will not accept this instrument yet"
+    },
+    {
+      "code": 6009,
+      "name": "LoanNotActive",
+      "msg": "loan is not active"
+    },
+    {
+      "code": 6010,
+      "name": "PendingCallExists",
+      "msg": "a surrender is already pending on this vault"
+    },
+    {
+      "code": 6011,
+      "name": "NoPendingCall",
+      "msg": "no surrender is pending on this vault"
+    },
+    {
+      "code": 6012,
+      "name": "InsufficientLiquid",
+      "msg": "insufficient liquid collateral"
+    },
+    {
+      "code": 6013,
+      "name": "DebtOutstanding",
+      "msg": "vault still has outstanding debt"
+    },
+    {
+      "code": 6014,
+      "name": "NothingToStake",
+      "msg": "nothing to stake: liquid balance is below one tranche"
+    },
+    {
+      "code": 6015,
+      "name": "StakeNotReady",
+      "msg": "stake is not fully deactivated yet"
+    },
+    {
+      "code": 6016,
+      "name": "StillPending",
+      "msg": "surrender still pending: stake exits have not completed"
+    },
+    {
+      "code": 6017,
+      "name": "InvalidLoanAccount",
+      "msg": "invalid loan account in claimant list"
+    },
+    {
+      "code": 6018,
+      "name": "InvalidTokenAccount",
+      "msg": "invalid token account in claimant list"
+    },
+    {
+      "code": 6019,
+      "name": "InvalidRateAccount",
+      "msg": "invalid rate account in claimant list"
+    },
+    {
+      "code": 6020,
+      "name": "InvalidHoldingsAccount",
+      "msg": "invalid adapter holdings account in claimant list"
+    },
+    {
+      "code": 6021,
+      "name": "UnsortedClaimants",
+      "msg": "claimants must be passed in ascending (rank, loan_id) order"
+    },
+    {
+      "code": 6022,
+      "name": "ClaimantNotSenior",
+      "msg": "claimant is not senior to the surrendering claim"
+    },
+    {
+      "code": 6023,
+      "name": "WrongVault",
+      "msg": "account belongs to a different vault"
+    },
+    {
+      "code": 6024,
+      "name": "RateNotSet",
+      "msg": "no adapter rate set for this currency"
+    },
+    {
+      "code": 6025,
+      "name": "Overflow",
+      "msg": "arithmetic overflow"
+    },
+    {
+      "code": 6026,
+      "name": "AdapterInventoryShort",
+      "msg": "adapter holdings are short of the required currency amount"
+    },
+    {
+      "code": 6027,
+      "name": "StakePositionStateMismatch",
+      "msg": "stake position is not in the expected state"
+    },
+    {
+      "code": 6028,
+      "name": "SeniorStillActive",
+      "msg": "a senior claim is still active"
+    },
+    {
+      "code": 6029,
+      "name": "SurrenderRecoversNothing",
+      "msg": "surrender refused: it would recover nothing for the surrendering holder"
+    },
+    {
+      "code": 6030,
+      "name": "NotUpgradeAuthority",
+      "msg": "signer is not the program's upgrade authority"
+    },
+    {
+      "code": 6031,
+      "name": "RateTooHigh",
+      "msg": "rate exceeds the sanity cap"
+    },
+    {
+      "code": 6032,
+      "name": "AmountBelowMinimum",
+      "msg": "amount is below the protocol minimum loan size"
+    },
+    {
+      "code": 6033,
+      "name": "MintNotAllowed",
+      "msg": "mint is not on the protocol allowlist"
+    },
+    {
+      "code": 6034,
+      "name": "MintHasFreezeAuthority",
+      "msg": "mint has a freeze authority and cannot be used with the adapter"
+    },
+    {
+      "code": 6035,
+      "name": "AllowlistFull",
+      "msg": "mint allowlist is full"
+    },
+    {
+      "code": 6036,
+      "name": "IndexFull",
+      "msg": "claim index is full"
+    },
+    {
+      "code": 6037,
+      "name": "SnapshotFull",
+      "msg": "settlement rate snapshot table is full"
+    },
+    {
+      "code": 6038,
+      "name": "InvalidHolder",
+      "msg": "new holder must be a signable on-curve key, not a PDA or the vault"
+    },
+    {
+      "code": 6039,
+      "name": "SeniorSettledUnderPending",
+      "msg": "a senior claim was terminally settled under this pending surrender; it can no longer be cancelled"
+    }
+  ],
+  "types": [
+    {
+      "name": "AdapterSinkWithdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "adapter",
+            "type": "pubkey"
+          },
+          {
+            "name": "to",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ClaimIndex",
+      "docs": [
+        "The vault's ordered claim index: loan ids in strict priority order",
+        "(ascending (rank, loan_id) — funding order). This is the on-chain",
+        "source of truth for seniority COMPLETENESS: surrender / completion",
+        "pages and collateral repayments are validated against slices of this",
+        "index, never against caller-supplied lists alone, so a senior can no",
+        "longer be omitted by simply not passing its account. Settlement is",
+        "paged against this index (see `Vault::pending_cursor`), so any number",
+        "of seniors fits the transaction account limits.",
+        "",
+        "The index also carries the settlement rate snapshots: when a",
+        "surrender opens, the adapter rate of the caller's mint and of every",
+        "senior mint processed is frozen here, and that settlement keeps using",
+        "the frozen rates even if `set_rate` moves afterwards."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan_ids",
+            "type": {
+              "vec": "u64"
+            }
+          },
+          {
+            "name": "snapshot_mints",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "snapshot_rates",
+            "type": {
+              "vec": "u64"
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ClaimTransferred",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan_id",
+            "type": "u64"
+          },
+          {
+            "name": "from",
+            "type": "pubkey"
+          },
+          {
+            "name": "to",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Deposited",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "staked_amount",
+            "type": "u64"
+          },
+          {
+            "name": "position_id",
+            "type": {
+              "option": "u64"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "FeesUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "origination_bps",
+            "type": "u16"
+          },
+          {
+            "name": "servicing_bps",
+            "type": "u16"
+          },
+          {
+            "name": "staking_spread_bps",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Loan",
+      "docs": [
+        "A funded loan AND the claim instrument in one program account. On Solana",
+        "a bare SPL token could be transferred outside the program, bypassing",
+        "accrual, seniority and the surrender rules, so the claim is a",
+        "program-owned account whose `holder` field is authoritative and which",
+        "moves only through `transfer_claim`.",
+        "The PDA address (vault, loan_id) is the claim's identity — the analogue",
+        "of the EVM claim NFT's tokenId."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan_id",
+            "type": "u64"
+          },
+          {
+            "name": "rank",
+            "docs": [
+              "Priority rank: funding order of the originating loan. Ranks are",
+              "unique per loan and never change; within the waterfall, claims pay",
+              "in ascending (rank, loan_id) order."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          },
+          {
+            "name": "lender",
+            "docs": [
+              "Original funder."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "holder",
+            "docs": [
+              "Current claim holder. Every payment goes to the current holder."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "currency_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "currency_decimals",
+            "type": "u8"
+          },
+          {
+            "name": "principal",
+            "type": "u64"
+          },
+          {
+            "name": "rate_bps",
+            "type": "u32"
+          },
+          {
+            "name": "funded_at",
+            "type": "i64"
+          },
+          {
+            "name": "unlock_time",
+            "docs": [
+              "funding time + borrower's lockout years. Surrender is refused before",
+              "this instant — the program will not accept the instrument early."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "accrued_interest",
+            "docs": [
+              "u128 (Wonder Full fix, Dec 28, 2026 — H-17/H-21): at legal terms",
+              "(100%/yr, up to 100-year lockouts, high-decimals mints) accrued",
+              "interest exceeds u64 in ordinary time; as a u64 every accrual",
+              "touch errored Overflow and the loan — and its enforcement —",
+              "froze permanently. Interest accrues in u128 end to end; checked",
+              "conversion to u64 happens only at the SPL transfer boundary",
+              "(payments themselves are u64 amounts)."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "last_accrual_ts",
+            "type": "i64"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "LoanStatus"
+              }
+            }
+          },
+          {
+            "name": "pending_ask",
+            "docs": [
+              "Valid while status == PendingSurrender: the amount (currency units)",
+              "the surrendering holder asked for; 0 = the full claim. u128 for",
+              "the same reason as `accrued_interest`: the ask is capped by the",
+              "claim's outstanding, which is now a u128 quantity."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "pending_senior_settled",
+            "docs": [
+              "Valid while status == PendingSurrender (Wonder Full fix, Dec 28,",
+              "2026 — H-27): true once any senior claim has been TERMINALLY",
+              "settled (paid in full or written off short) under this pending",
+              "surrender. Terminal settlements cannot be unwound, so once this",
+              "is set `cancel_pending_surrender` is barred — the surrender must",
+              "complete (or be released by the zero-recovery gate, which is the",
+              "program's own remedy, not a holder walk-back)."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LoanStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Active"
+          },
+          {
+            "name": "PendingSurrender"
+          },
+          {
+            "name": "Repaid"
+          },
+          {
+            "name": "ResolvedUnrecovered"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MintAllowanceSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "allowed",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MockAdapter",
+      "docs": [
+        "Mock swap adapter configuration. On devnet there is no DEX liquidity, so",
+        "enforcement sales convert SOL -> loan currency through this adapter at an",
+        "operator-set rate, against pre-funded token inventory held in the",
+        "adapter's holdings accounts. The adapter boundary (rate read + holdings",
+        "payout) is the exact seam where Jupiter CPI replaces the mock on mainnet."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Offer",
+      "docs": [
+        "A borrower's posted terms. The term sheet is exactly four fields —",
+        "currency, amount, rate, lockout years — and a lender's only action is to",
+        "fund them unchanged."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "offer_id",
+            "type": "u64"
+          },
+          {
+            "name": "currency_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "rate_bps",
+            "type": "u32"
+          },
+          {
+            "name": "lockout_years",
+            "type": "u32"
+          },
+          {
+            "name": "expires_at",
+            "docs": [
+              "0 = no expiry."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "open",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OfferCancelled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "offer_id",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OfferFunded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "offer_id",
+            "type": "u64"
+          },
+          {
+            "name": "loan_id",
+            "type": "u64"
+          },
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          },
+          {
+            "name": "lender",
+            "type": "pubkey"
+          },
+          {
+            "name": "currency_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "rate_bps",
+            "type": "u32"
+          },
+          {
+            "name": "lockout_years",
+            "type": "u32"
+          },
+          {
+            "name": "unlock_time",
+            "type": "i64"
+          },
+          {
+            "name": "origination_fee",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OfferPosted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "offer_id",
+            "type": "u64"
+          },
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          },
+          {
+            "name": "currency_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "rate_bps",
+            "type": "u32"
+          },
+          {
+            "name": "lockout_years",
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Protocol",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "validator_vote",
+            "type": "pubkey"
+          },
+          {
+            "name": "origination_bps",
+            "type": "u16"
+          },
+          {
+            "name": "servicing_bps",
+            "type": "u16"
+          },
+          {
+            "name": "staking_spread_bps",
+            "type": "u16"
+          },
+          {
+            "name": "allowed_mints",
+            "docs": [
+              "Protocol mint allowlist, managed by the protocol authority",
+              "(`set_mint_allowance`). EMPTY means every mint is allowed (the",
+              "bootstrap state); once at least one mint is listed, only listed",
+              "mints may be offered or funded."
+            ],
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ProtocolInitialized",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "validator_vote",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rate",
+      "docs": [
+        "Operator-set rate for one loan currency.",
+        "`micro_lamports_per_whole_token` = lamports of SOL per 1.0 whole token,",
+        "scaled by 1e6 (so a $150 SOL and $1 token => 6_666_667 lamports/token",
+        "=> micro rate 6_666_667_000_000... stored value = lamports * 1e6)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "micro_lamports_per_whole_token",
+            "type": "u64"
+          },
+          {
+            "name": "updated_at",
+            "docs": [
+              "Unix timestamp of the last `set_rate` for this mint, so consumers",
+              "can judge freshness. (Settlements additionally snapshot the rate",
+              "when a surrender opens — see ClaimIndex.)"
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Repayment",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan_id",
+            "type": "u64"
+          },
+          {
+            "name": "payer",
+            "type": "pubkey"
+          },
+          {
+            "name": "holder",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "interest_portion",
+            "type": "u64"
+          },
+          {
+            "name": "principal_portion",
+            "type": "u64"
+          },
+          {
+            "name": "fully_repaid",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ServicingSettled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan_id",
+            "docs": [
+              "u64::MAX when settled in aggregate at withdrawal."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "amount_lamports",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ShortfallRecorded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan_id",
+            "type": "u64"
+          },
+          {
+            "name": "amount",
+            "docs": [
+              "u128 (Wonder Full fix, Dec 28, 2026 — H-17): a written-off",
+              "balance is principal + accrued interest, and the interest side",
+              "is a u128 quantity now."
+            ],
+            "type": "u128"
+          }
+        ]
+      }
+    },
+    {
+      "name": "StakeCollected",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "position_id",
+            "type": "u64"
+          },
+          {
+            "name": "principal",
+            "type": "u64"
+          },
+          {
+            "name": "reward",
+            "type": "u64"
+          },
+          {
+            "name": "spread",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "StakeDeactivated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "position_id",
+            "type": "u64"
+          },
+          {
+            "name": "stake_account",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "StakePosition",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "position_id",
+            "type": "u64"
+          },
+          {
+            "name": "stake_account",
+            "type": "pubkey"
+          },
+          {
+            "name": "principal_lamports",
+            "docs": [
+              "Lamports moved into the stake account (rent reserve included)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "delegated_lamports",
+            "docs": [
+              "Delegated stake principal inside the account (principal minus the",
+              "rent-exempt reserve) — what the Stake program actually delegates."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "state",
+            "type": {
+              "defined": {
+                "name": "StakePositionState"
+              }
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "stake_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "StakePositionState",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Empty"
+          },
+          {
+            "name": "Delegated"
+          },
+          {
+            "name": "Deactivating"
+          },
+          {
+            "name": "Collected"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SurrenderCancelled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan_id",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SurrenderExecuted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan_id",
+            "type": "u64"
+          },
+          {
+            "name": "ask",
+            "type": "u64"
+          },
+          {
+            "name": "paid",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SurrenderPending",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan_id",
+            "type": "u64"
+          },
+          {
+            "name": "ask",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Vault",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          },
+          {
+            "name": "offer_count",
+            "type": "u64"
+          },
+          {
+            "name": "loan_count",
+            "docs": [
+              "Next loan id; also the count of claim records ever created on this",
+              "vault (one per funded loan; transfers mint nothing)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "stake_position_count",
+            "type": "u64"
+          },
+          {
+            "name": "liquid_lamports",
+            "docs": [
+              "SOL held directly on the vault PDA and available now."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "staked_lamports",
+            "docs": [
+              "Principal lamports currently inside stake accounts (not yet collected)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "delegated_lamports",
+            "docs": [
+              "Delegated stake principal across the vault's stake accounts",
+              "(funded lamports minus each account's rent-exempt reserve). Tranche",
+              "math is done against this so deposits accumulate toward the next",
+              "full tranche of DELEGATED stake."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "outstanding_loans",
+            "docs": [
+              "Loans in Active or PendingSurrender status."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "pending_loan_id",
+            "docs": [
+              "The one pending surrender, if any (one pending call at a time)."
+            ],
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "pending_cursor",
+            "docs": [
+              "Settlement cursor for the pending surrender: the position in the",
+              "vault's ClaimIndex of the next senior still to be processed.",
+              "Settlement is complete only when the cursor reaches the pending",
+              "claim's own index position. Meaningful only while",
+              "`pending_loan_id` is set; reset to 0 when the slot clears."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "servicing_outstanding_lamports",
+            "docs": [
+              "Aggregate accrued-but-unpaid servicing for this vault. Servicing",
+              "is ONE vault-level accrual (owner correction, Dec 27 2026): it",
+              "accrues at the servicing rate on the vault's ENTIRE collateral",
+              "balance (liquid + staked lamports) — the loans have the entire",
+              "collateral available — and only while at least one loan is",
+              "active. There is no per-loan servicing basis and no stacking",
+              "across concurrent loans."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "last_servicing_ts",
+            "docs": [
+              "Last timestamp the vault-level servicing accrual was checkpointed",
+              "to. 0 = never checkpointed; the first servicing touch sets it",
+              "without accruing (no interval before the first touch can count)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "loans_taken",
+            "type": "u64"
+          },
+          {
+            "name": "loans_fully_repaid",
+            "type": "u64"
+          },
+          {
+            "name": "loans_shorted",
+            "type": "u64"
+          },
+          {
+            "name": "total_repaid",
+            "docs": [
+              "Raw loan-currency units summed across currencies (indicative only;",
+              "per-loan truth lives on the Loan accounts and in the event stream)."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "total_shortfall",
+            "type": "u128"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VaultCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "WaterfallPayment",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          },
+          {
+            "name": "loan_id",
+            "type": "u64"
+          },
+          {
+            "name": "holder",
+            "type": "pubkey"
+          },
+          {
+            "name": "currency_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "sol_spent",
+            "type": "u64"
+          },
+          {
+            "name": "fully_paid",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Withdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "servicing_paid",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}

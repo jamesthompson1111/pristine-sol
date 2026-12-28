@@ -147,6 +147,29 @@ impl ClaimIndex {
         self.snapshot_mints.clear();
         self.snapshot_rates.clear();
     }
+
+    /// Evict every snapshot except `mint`'s (Wonder Full fix, Dec 28,
+    /// 2026 — H-19a). Snapshots used to accumulate across ALL pages of a
+    /// settlement until it ended, so a senior stack spanning more than
+    /// MAX_RATE_SNAPSHOTS distinct mints bricked enforcement with
+    /// SnapshotFull no matter how small each page was. Settlement pages
+    /// now re-freeze only the current page's mints: at each page start
+    /// every snapshot except the surrendering claim's own mint (whose
+    /// rate stays frozen from the moment the surrender opened) is
+    /// dropped, and the page's senior mints are frozen fresh. A single
+    /// page spanning more distinct mints than the table still returns
+    /// SnapshotFull, but the caller can always pass a smaller page, so
+    /// an enforcement path always exists.
+    pub fn retain_only_mint(&mut self, mint: Pubkey) {
+        let mut i = self.snapshot_mints.len();
+        while i > 0 {
+            i -= 1;
+            if self.snapshot_mints[i] != mint {
+                self.snapshot_mints.remove(i);
+                self.snapshot_rates.remove(i);
+            }
+        }
+    }
 }
 
 #[account]
@@ -255,7 +278,14 @@ pub struct Loan {
     /// funding time + borrower's lockout years. Surrender is refused before
     /// this instant — the program will not accept the instrument early.
     pub unlock_time: i64,
-    pub accrued_interest: u64,
+    /// u128 (Wonder Full fix, Dec 28, 2026 — H-17/H-21): at legal terms
+    /// (100%/yr, up to 100-year lockouts, high-decimals mints) accrued
+    /// interest exceeds u64 in ordinary time; as a u64 every accrual
+    /// touch errored Overflow and the loan — and its enforcement —
+    /// froze permanently. Interest accrues in u128 end to end; checked
+    /// conversion to u64 happens only at the SPL transfer boundary
+    /// (payments themselves are u64 amounts).
+    pub accrued_interest: u128,
     pub last_accrual_ts: i64,
     // Servicing is vault-level (see Vault::servicing_outstanding_lamports):
     // a loan carries NO servicing basis or servicing ledger of its own.
@@ -264,8 +294,18 @@ pub struct Loan {
     // was removed by the owner's Dec 27, 2026 correction.
     pub status: LoanStatus,
     /// Valid while status == PendingSurrender: the amount (currency units)
-    /// the surrendering holder asked for; 0 = the full claim.
-    pub pending_ask: u64,
+    /// the surrendering holder asked for; 0 = the full claim. u128 for
+    /// the same reason as `accrued_interest`: the ask is capped by the
+    /// claim's outstanding, which is now a u128 quantity.
+    pub pending_ask: u128,
+    /// Valid while status == PendingSurrender (Wonder Full fix, Dec 28,
+    /// 2026 — H-27): true once any senior claim has been TERMINALLY
+    /// settled (paid in full or written off short) under this pending
+    /// surrender. Terminal settlements cannot be unwound, so once this
+    /// is set `cancel_pending_surrender` is barred — the surrender must
+    /// complete (or be released by the zero-recovery gate, which is the
+    /// program's own remedy, not a holder walk-back).
+    pub pending_senior_settled: bool,
     pub bump: u8,
 }
 
@@ -450,7 +490,10 @@ pub struct ShortfallRecorded {
     pub vault: Pubkey,
     pub borrower: Pubkey,
     pub loan_id: u64,
-    pub amount: u64,
+    /// u128 (Wonder Full fix, Dec 28, 2026 — H-17): a written-off
+    /// balance is principal + accrued interest, and the interest side
+    /// is a u128 quantity now.
+    pub amount: u128,
 }
 
 #[event]

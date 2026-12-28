@@ -1277,3 +1277,184 @@ live devnet program. Same program id
   and in AR (with `dir=rtl`).
 - **Files changed (add to the Dec 28 push bundle):**
   `web/index.html`, `web/i18n.js`, `REALITY.md`. No GitHub push made.
+
+## Wonder Full fix generation — Dec 28, 2026 (code-review fixes, devnet)
+
+Fixes for the CONFIRMED findings of the Wonder Full code-review
+verification (`~/workspace/pristine/reviews/wonder-full-code-review-verify-2026-12-28.md`).
+Structure freeze held: math/binding/validation only, no mechanism
+redesign; mitigated/false findings untouched. Same program id,
+upgraded IN PLACE on devnet.
+
+- **Fix 7 — u64 interest width (Sol 1 H1 / Sol 2 H2; verify H-17 +
+  H-21).** `Loan.accrued_interest` and `Loan.pending_ask` are now
+  u128 (`state.rs:288`, `state.rs:300`); `accrue_interest`
+  (`logic.rs:23`) accumulates in u128 with no u64 conversion;
+  `outstanding_at` returns u128 (`logic.rs:721`); `apply_settlement`
+  takes a u128 settled amount (`logic.rs:419`); `settle_claim` takes
+  a u128 owed and records the full u128 shortfall (`logic.rs:496`);
+  `ShortfallRecorded.amount` is u128 (`state.rs:496`). Payment wants
+  clamp to u64::MAX only at the SPL transfer boundary inside
+  `process_senior_page` (`logic.rs:600`) and `settle_caller_leg`
+  (`logic.rs:678`); the repay handlers compute the debt wide and
+  narrow only the applied payment. Legal terms (100%/yr, 100-year
+  lockouts, high-decimals mints) can no longer brick accrual.
+  **Layout consequence: Loan accounts grew by 17 bytes — Loan
+  accounts created before this upgrade do not deserialize under the
+  new layout. All demo/smoke vaults below are fresh post-upgrade
+  vaults; the pre-upgrade demo vault's Loan accounts are stranded in
+  the old layout (devnet only; nothing on mainnet).**
+- **Fix 8a — settlement capacities, snapshots (Sol 1 H3a; verify
+  H-19).** Rate snapshots are page-scoped: `ClaimIndex::retain_only_mint`
+  (`state.rs:163`) evicts every snapshot except the surrendering
+  claim's own mint at each `complete_surrender` page start
+  (`lib.rs:1275`), and the page's senior mints freeze fresh; a fresh
+  `surrender_claim` also clears stale snapshots at open and at
+  immediate completion (the completion clear was previously missing
+  on that path). A senior stack spanning more than 8 distinct mints
+  now settles page by page; a single page spanning more than 8
+  distinct mints still returns SnapshotFull, but the caller can
+  always pass a smaller page, so an enforcement path always exists.
+- **Fix 8b — settlement capacities, claim index (Sol 1 H3b; verify
+  H-19).** New permissionless crank `compact_claim_index`
+  (`lib.rs:1442`): drops index entries whose loans are terminal
+  (Repaid / ResolvedUnrecovered), verifying each passed loan account
+  as the PDA of its entry, program-owned, of this vault, in a prefix
+  window of the index; order of the survivors is preserved; barred
+  while a surrender pends. `fund_offer`'s append invariant changed
+  from `len == loan_id` to strict monotonic increase
+  (`lib.rs:687`), so a vault is no longer capped at 512 lifetime
+  loans — only at 512 live index entries between compactions.
+- **Fix 9 — cancel after terminal settlement (Sol 4 H2; verify
+  H-27).** `process_senior_page` also returns whether any senior was
+  terminally settled; the handlers record it on the surrendering
+  loan's new `pending_senior_settled` flag (`state.rs:308`), and
+  `cancel_pending_surrender` refuses with the new error
+  `SeniorSettledUnderPending` (`errors.rs:84`, appended so existing
+  error codes are unchanged) once it is set. The surrender must
+  complete (or be released by the zero-recovery gate, the program's
+  own remedy). Cancel with no senior settled still works.
+- **Tests.** New suite `solana/tests/wonder-full-fixes.litesvm.ts`
+  (5 tests): interest past the u64 ceiling keeps accruing and settles
+  with the exact u128 shortfall; a 10-distinct-mint senior stack
+  settles across pages with page-scoped snapshots; compaction frees
+  terminal slots across 12 lifetime loans and funding keeps
+  appending; page-1 terminal write-off bars cancel and the surrender
+  completes; cancel control with no settlement. Full LiteSVM run:
+  baselines unchanged — 40 passing / 3 pending across
+  pristine-sol + panel-fixes + servicing-vault-basis, and
+  panel-verification stays at its own 1 passing / 8 failing.
+  (Test-harness note: the suites' hardcoded program id is the
+  original 3saB… id, so the test build temporarily points
+  `declare_id!` at it; the deploy build restores 4RTt… — the shipped
+  source carries 4RTt….)
+- **Deployment (devnet, in place).** Artifact built ONLY with
+  `cargo build-sbf --arch v3 --tools-version v1.57`, stripped:
+  669,488 bytes, md5 `a400f855409ad52e5ffd05e424632e7e` (backup at
+  `solana/hidden_files/pristine_sol_v5_wf.so`). Programdata extended
+  by 17,680 bytes via the Agave CLI (`solana program extend`).
+  Buffer `JD92bQ5qiSVSQTBxGQW29rD7iKkXQW8PxDdfTx1r6MYV` written and
+  verified (744 chunks, 0 differing bytes). Upgrade sig
+  `3yVDpx7LWyVjCAEfdyxoZgF6Ye55ueBhoEmVJAhyMRgnTTTN4ASFNyc3aCs7CxyP4zMqktWNekZYbg6b8oD4Mjrq`,
+  deployed in slot 538058524; program id unchanged
+  (`4RTtL79xZ26A9RW1cDDngj89XuhZL6Zrw5MLJU9HxKgu`); deploy wallet
+  4.541543175 SOL after. Full record:
+  `solana/hidden_files/wf-deployment.json`.
+- **Smokes (fresh post-upgrade vaults; `wf-smokes.js`).** A — vault
+  `EAp1ZqTvzNzFZUKYvfkhuCqaXFeSYDoQgcEWMMT4H4Fa`: senior paid
+  20,000,000 in full and consumed, junior recovered 6,000,000 and
+  was written off + consumed (burn paths intact); then
+  `compact_claim_index` freed both slots (sig
+  `5t7oxbijbrEM66Co8qanLsr7XZQdzvarVFPg23FLbqU4Bf7PGBtzUhBNcJtoHJum3TDwaBfkShCwoMuHQ6Wy3Pw2`)
+  and a third loan funded against the compacted index and repaid in
+  full. B — vault `DAH53hKuKb8tdKNJdtoptezQAM2hQ1c5M1qtMojBZmxd`:
+  the burn generation's paged smoke re-run — non-final-page write-off
+  consumed in-page, holder received 70,000,000 total, shortfall
+  10,000,000. C (H-27 live) — vault
+  `E8r3MXoNEnsfTi7VKh8ysb62sztTfh5LVbeCJJBMfg1L`: page-1 senior
+  written off short, `pending_senior_settled` set,
+  `cancel_pending_surrender` refused with
+  `SeniorSettledUnderPending`, then topped up and completed (senior-2
+  and caller repaid). H-19a (>8 mints) and H-17 (interest width) are
+  covered by the LiteSVM suite — neither is reproducible against the
+  single-mint, real-clock devnet demo state.
+- **API.** The new IDL (24 instructions; u128 loan fields;
+  `compact_claim_index`) is in `api/src/idl.json` and was copied to
+  the droplet's `/opt/pristine-sol-api/src/idl.json`;
+  `pristine-sol-api` restarted and verified: the smoke-C vault's
+  loans read correctly through https://sol-api.pristine.cash
+  (pre-restart the loans endpoint errored on the new layout).
+- **Files changed (add to the push list; NO GitHub push made):**
+  `solana/programs/pristine-sol/src/state.rs`,
+  `solana/programs/pristine-sol/src/logic.rs`,
+  `solana/programs/pristine-sol/src/lib.rs`,
+  `solana/programs/pristine-sol/src/errors.rs`,
+  `solana/tests/wonder-full-fixes.litesvm.ts`,
+  `solana/target/idl/pristine_sol.json` (generated),
+  `api/src/idl.json`, `REALITY.md`. Deployment records stay local in
+  `solana/hidden_files/` (`wf-create-buffer.js`, `wf-smokes.js`,
+  `wf-deployment.json`, `wf-buffer-keypair.json`,
+  `wf-smoke-borrower{,2,3}.json`, `pristine_sol_v5_wf.so`,
+  `pristine_sol_v5_wf_test.so`).
+
+## Solana fee recipient designated — Dec 28, 2026 (Jim)
+
+Jim designated a dedicated Solana fee-recipient wallet (Dec 28, 2026):
+`5SyYRUQWhi36TyVTVejjoKKkWZBxZ6HpgTPGR83sNJQP`. Until now the devnet
+fee recipient was the deploy/CLI wallet
+`5biUpFmiekSis6ZE2m9nbg5hY7NisY6sTuNNc17rkbKv`, which doubled as
+protocol authority. The standing daily reminder for this designation
+is closed by this change.
+
+- **Where it lived:** only in the Protocol account (PDA
+  `G1PMxFFFjNB4y8q9qUjD5UHwPvEhtf6YckKbm5TQemPe`, seeds `[b"protocol"]`)
+  of program `4RTtL79xZ26A9RW1cDDngj89XuhZL6Zrw5MLJU9HxKgu`. No vault
+  snapshots it; the API/MCP read it from chain on every request and
+  the site never names an address, so the on-chain field is the whole
+  config surface. The program has a dedicated admin instruction
+  `set_fee_recipient` (`AdminProtocol`: protocol PDA + authority
+  signer) — a config instruction, **no redeploy**.
+- **Change:** `set_fee_recipient` signed by the deploy wallet (the
+  protocol authority), sig
+  `2TwztUXfsqwiK5KYRkt5gvZ61cmoKmkK9nFdRojNEXNu45CNcJ1GUEp2Trbh63odREubfcrWn6mG94h1sJXFKExF`,
+  slot 538090416. Script `solana/hidden_files/set-fee-recipient.js`;
+  record `solana/hidden_files/fee-recipient-change.json`. No funds
+  moved — the instruction only rewrites the Protocol account's
+  `fee_recipient` field.
+- **Verified:** direct Protocol read-back after the send —
+  `fee_recipient` = the designated wallet, `authority` unchanged.
+  Hosted API read-back: `https://sol-api.pristine.cash/protocol` and
+  `/fees` both return the new `feeRecipient` live (checked Dec 28
+  after the change; the API reads the Protocol account per request,
+  so no droplet config change or restart was needed).
+- **Fee flows now:** origination (0.5%, in the loan token) goes to
+  the designated wallet's ATA for the loan mint; servicing (0.1%/yr)
+  and the staking spread are paid in SOL lamports directly to the
+  designated wallet's account.
+- **Open wiring note:** the designated wallet has no devnet account
+  yet (unfunded pubkey) and no ATA for the demo mint
+  `CHFmZ35RcCSKH2pfJ8v1aoTn1NnTmDSfWMvXaPvvhpgn`. Lamport fee payments
+  need no setup (a plain transfer creates the account), but an
+  origination payment on a future funding needs
+  ATA(demo mint, designated wallet) to exist first. Creating an ATA
+  is permissionless (any payer, ~0.002 SOL devnet rent) but was NOT
+  done in this task — no funds moved. Create it before the next
+  funding smoke, or have the funding flow create it on demand.
+- **Deliberately unchanged, and why:** the Protocol `authority`
+  stays the deploy wallet — it is the admin signer (fee ratchet,
+  `set_validator`, `set_fee_recipient`, mint allowlist), not a fee
+  destination. The mock adapter's authority also stays the deploy
+  wallet (operator that sets adapter rates; unrelated to fees).
+  Historical generation records (`devnet-deployment.json`,
+  `phase3-deployment.json`, the netting/burn/WF deployment records)
+  keep the deploy wallet in their `feeRecipient` / demo lender /
+  holder fields — those are point-in-time records of past
+  generations and smokes and stand as written; the current-state
+  record is `fee-recipient-change.json`. Local operator scripts
+  (`reclaim.js`, phase-3 helpers) reference the deploy wallet as the
+  operator/payer wallet, which it still is.
+- **Files changed:** `REALITY.md`; new local records
+  `solana/hidden_files/set-fee-recipient.js`,
+  `solana/hidden_files/fee-recipient-change.json` (kept local like
+  every prior generation's deployment records). No program, API, or
+  site code changed. (Add `REALITY.md` to the next push bundle.)

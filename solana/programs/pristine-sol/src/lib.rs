@@ -659,6 +659,7 @@ pub mod pristine_sol {
         loan.last_accrual_ts = now;
         loan.status = LoanStatus::Active;
         loan.pending_ask = 0;
+        loan.pending_senior_settled = false;
         loan.bump = ctx.bumps.loan;
 
         let loan_id = loan.loan_id;
@@ -674,8 +675,16 @@ pub mod pristine_sol {
         // the index is what later proves seniority completeness.
         {
             let index = &mut ctx.accounts.claim_index;
+            // Monotonic append (Wonder Full fix, Dec 28, 2026 — H-19b):
+            // this used to require len == loan_id, which welded the
+            // index to lifetime loan count. Terminal entries can now be
+            // removed by `compact_claim_index`, so the invariant is
+            // what seniority actually needs: ids strictly increase
+            // along the index (funding order == priority order), and
+            // the new id — the vault's next sequential id — exceeds
+            // every surviving entry.
             require!(
-                index.loan_ids.len() as u64 == loan_id,
+                index.loan_ids.last().map_or(true, |last| *last < loan_id),
                 PristineError::InvalidLoanAccount
             );
             require!(
@@ -752,14 +761,16 @@ pub mod pristine_sol {
             settle_vault_servicing(vault, &vault_ai, &fee_ai, loan.loan_id)?;
         }
 
-        let debt = loan
-            .principal
-            .checked_add(loan.accrued_interest)
-            .ok_or(PristineError::Overflow)?;
-        let applied = amount.min(debt);
+        // Debt is u128 (Wonder Full fix, Dec 28, 2026 — H-17): the
+        // payment is a u64 SPL amount, so the applied amount is the
+        // payment clamped by the debt, computed wide and narrowed
+        // only for the transfer (applied <= amount always fits u64).
+        let debt = loan.principal as u128 + loan.accrued_interest;
+        let applied_wide = (amount as u128).min(debt);
+        let applied = applied_wide as u64;
         require!(applied > 0, PristineError::ZeroAmount);
-        let interest_portion = applied.min(loan.accrued_interest);
-        let principal_portion = applied - interest_portion;
+        let interest_portion = applied_wide.min(loan.accrued_interest);
+        let principal_portion = (applied_wide - interest_portion) as u64;
 
         token::transfer(
             CpiContext::new(
@@ -782,6 +793,7 @@ pub mod pristine_sol {
         if fully {
             let was_pending = loan.status == LoanStatus::PendingSurrender;
             loan.status = LoanStatus::Repaid;
+            loan.pending_senior_settled = false;
             // Burn-on-repayment (owner, Dec 28, 2026): the claim
             // instrument is consumed by the vault in the same
             // instruction that pays the loan in full, whoever held it.
@@ -799,7 +811,7 @@ pub mod pristine_sol {
             .accounts
             .vault
             .total_repaid
-            .checked_add(applied as u128)
+            .checked_add(applied_wide)
             .ok_or(PristineError::Overflow)?;
         emit!(Repayment {
             vault: loan.vault,
@@ -808,7 +820,7 @@ pub mod pristine_sol {
             payer: ctx.accounts.payer.key(),
             holder,
             amount: applied,
-            interest_portion,
+            interest_portion: interest_portion as u64,
             principal_portion,
             fully_repaid: fully,
         });
@@ -871,11 +883,11 @@ pub mod pristine_sol {
             accrue_vault_servicing(vault, servicing_bps, now)?;
             settle_vault_servicing(vault, &vault_ai, &fee_ai, loan.loan_id)?;
         }
-        let debt = loan
-            .principal
-            .checked_add(loan.accrued_interest)
-            .ok_or(PristineError::Overflow)?;
-        let applied = currency_amount.min(debt);
+        // Debt is u128 (Wonder Full fix, Dec 28, 2026 — H-17); the
+        // applied amount narrows to the u64 payment that bounds it.
+        let debt = loan.principal as u128 + loan.accrued_interest;
+        let applied_wide = (currency_amount as u128).min(debt);
+        let applied = applied_wide as u64;
         require!(applied > 0, PristineError::ZeroAmount);
         let sol_cost = quote_sol_for_units(
             applied,
@@ -901,8 +913,8 @@ pub mod pristine_sol {
         )?;
         ctx.accounts.vault.liquid_lamports -= sol_cost;
 
-        let interest_portion = applied.min(loan.accrued_interest);
-        let principal_portion = applied - interest_portion;
+        let interest_portion = applied_wide.min(loan.accrued_interest);
+        let principal_portion = (applied_wide - interest_portion) as u64;
         loan.accrued_interest -= interest_portion;
         loan.principal -= principal_portion;
         let fully = loan.principal == 0 && loan.accrued_interest == 0;
@@ -923,7 +935,7 @@ pub mod pristine_sol {
             .accounts
             .vault
             .total_repaid
-            .checked_add(applied as u128)
+            .checked_add(applied_wide)
             .ok_or(PristineError::Overflow)?;
         emit!(Repayment {
             vault: loan.vault,
@@ -932,7 +944,7 @@ pub mod pristine_sol {
             payer: borrower,
             holder,
             amount: applied,
-            interest_portion,
+            interest_portion: interest_portion as u64,
             principal_portion,
             fully_repaid: fully,
         });
@@ -1055,9 +1067,12 @@ pub mod pristine_sol {
         )?;
         // Rate snapshots (panel 15): freeze the adapter rates this
         // settlement will use — the caller's mint and every senior mint
-        // in this page — so a later set_rate cannot reprice it.
+        // in this page — so a later set_rate cannot reprice it. A fresh
+        // surrender starts from an empty table (no surrender can be
+        // pending — checked above — so anything present is stale).
         let caller_rate = {
             let index = &mut ctx.accounts.claim_index;
+            index.clear_snapshots();
             let r = index.snapshot_rate(
                 ctx.accounts.loan.currency_mint,
                 ctx.accounts.rate.micro_lamports_per_whole_token,
@@ -1072,11 +1087,14 @@ pub mod pristine_sol {
         // plan: full settlement cost of this page's seniors + the
         // caller's attempted ask (the gate/cost plan is exact when the
         // page is complete; on a partial page the gate is deferred to
-        // completion — see complete_surrender).
+        // completion — see complete_surrender). Outstanding balances are
+        // u128 now (H-17); the projection legs clamp to u64::MAX, which
+        // preserves the gate semantics — a leg that large is
+        // unaffordable in any u64 lamport balance anyway.
         let mut legs: Vec<(u64, u8, u64)> = Vec::new();
         for leg in seniors.iter() {
             legs.push((
-                outstanding_at(&leg.loan, now)?,
+                outstanding_at(&leg.loan, now)?.min(u64::MAX as u128) as u64,
                 leg.loan.currency_decimals,
                 leg.io.micro_rate,
             ));
@@ -1085,10 +1103,10 @@ pub mod pristine_sol {
         let attempted = if ask == 0 {
             caller_outstanding
         } else {
-            ask.min(caller_outstanding)
+            (ask as u128).min(caller_outstanding)
         };
         legs.push((
-            attempted,
+            attempted.min(u64::MAX as u128) as u64,
             ctx.accounts.loan.currency_decimals,
             caller_rate,
         ));
@@ -1121,7 +1139,8 @@ pub mod pristine_sol {
                 // collateral exists but is staked: pend while exits run
                 let loan = &mut ctx.accounts.loan;
                 loan.status = LoanStatus::PendingSurrender;
-                loan.pending_ask = ask;
+                loan.pending_ask = ask as u128;
+                loan.pending_senior_settled = false;
                 ctx.accounts.vault.pending_loan_id = Some(loan.loan_id);
                 ctx.accounts.vault.pending_cursor = 0;
                 emit!(SurrenderPending {
@@ -1160,14 +1179,18 @@ pub mod pristine_sol {
         let paid = {
             let vault = &mut ctx.accounts.vault;
             let loan = &mut ctx.accounts.loan;
-            let processed = process_senior_page(vault, &wc, &mut seniors, block_on_stake)?;
+            let (processed, any_terminal) =
+                process_senior_page(vault, &wc, &mut seniors, block_on_stake)?;
             if processed < seniors.len() || !page_complete {
                 // Paged settlement: park the surrender at the cursor.
                 // Seniors already processed stay settled; the rest wait
                 // for complete_surrender pages.
                 vault.pending_cursor = processed as u64;
                 loan.status = LoanStatus::PendingSurrender;
-                loan.pending_ask = ask;
+                loan.pending_ask = ask as u128;
+                // H-27: if this page terminally settled any senior,
+                // the surrender can no longer be cancelled.
+                loan.pending_senior_settled = any_terminal;
                 vault.pending_loan_id = Some(loan.loan_id);
                 emit!(SurrenderPending {
                     vault: vault_key,
@@ -1176,8 +1199,9 @@ pub mod pristine_sol {
                 });
                 return Ok(());
             }
-            settle_caller_leg(vault, &wc, loan, &caller_io, ask)?
+            settle_caller_leg(vault, &wc, loan, &caller_io, ask as u128)?
         };
+        ctx.accounts.claim_index.clear_snapshots();
         emit!(SurrenderExecuted {
             vault: vault_key,
             loan_id,
@@ -1240,9 +1264,15 @@ pub mod pristine_sol {
         )?;
         // Rates frozen when the surrender opened govern the whole
         // settlement (panel 15); a mint first seen on this page is
-        // frozen at first sight.
+        // frozen at first sight. Page-scoped snapshots (Wonder Full
+        // fix, Dec 28, 2026 — H-19a): previous pages' senior snapshots
+        // are evicted first — only the caller's own mint keeps its
+        // open-time frozen rate across pages — so the table only ever
+        // holds this page's mints and a >8-mint senior stack settles
+        // page by page instead of bricking on SnapshotFull.
         let caller_rate = {
             let index = &mut ctx.accounts.claim_index;
+            index.retain_only_mint(ctx.accounts.loan.currency_mint);
             let r = index.snapshot_rate(
                 ctx.accounts.loan.currency_mint,
                 ctx.accounts.rate.micro_lamports_per_whole_token,
@@ -1258,7 +1288,7 @@ pub mod pristine_sol {
             let mut legs: Vec<(u64, u8, u64)> = Vec::new();
             for leg in seniors.iter() {
                 legs.push((
-                    outstanding_at(&leg.loan, now)?,
+                    outstanding_at(&leg.loan, now)?.min(u64::MAX as u128) as u64,
                     leg.loan.currency_decimals,
                     leg.io.micro_rate,
                 ));
@@ -1270,7 +1300,7 @@ pub mod pristine_sol {
                 ask.min(caller_outstanding)
             };
             legs.push((
-                attempted,
+                attempted.min(u64::MAX as u128) as u64,
                 ctx.accounts.loan.currency_decimals,
                 caller_rate,
             ));
@@ -1296,6 +1326,7 @@ pub mod pristine_sol {
                 let loan = &mut ctx.accounts.loan;
                 loan.status = LoanStatus::Active;
                 loan.pending_ask = 0;
+                loan.pending_senior_settled = false;
                 let vault = &mut ctx.accounts.vault;
                 vault.pending_loan_id = None;
                 vault.pending_cursor = 0;
@@ -1333,11 +1364,15 @@ pub mod pristine_sol {
         let paid = {
             let vault = &mut ctx.accounts.vault;
             let loan = &mut ctx.accounts.loan;
-            let processed = process_senior_page(vault, &wc, &mut seniors, block_on_stake)?;
+            let (processed, any_terminal) =
+                process_senior_page(vault, &wc, &mut seniors, block_on_stake)?;
             if processed < seniors.len() || !page_final {
                 // More seniors remain ahead of the caller: advance the
                 // cursor and stay pending for the next page.
                 vault.pending_cursor = (cursor + processed) as u64;
+                // H-27: terminal senior settlements under this
+                // surrender bar holder cancellation from here on.
+                loan.pending_senior_settled |= any_terminal;
                 return Ok(());
             }
             let paid = settle_caller_leg(vault, &wc, loan, &caller_io, ask)?;
@@ -1349,7 +1384,7 @@ pub mod pristine_sol {
         emit!(SurrenderExecuted {
             vault: vault_key,
             loan_id,
-            ask,
+            ask: ask as u64,
             paid,
         });
         Ok(())
@@ -1364,8 +1399,21 @@ pub mod pristine_sol {
             loan.status == LoanStatus::PendingSurrender,
             PristineError::LoanNotActive
         );
+        // Wonder Full fix (Dec 28, 2026 — H-27): once any senior has
+        // been TERMINALLY settled under this pending surrender —
+        // written off short included — cancellation is barred. The
+        // settled seniors cannot be unwound, so letting the holder
+        // walk its own claim back to Active would hand it improved
+        // effective seniority with no surrender ever completing. The
+        // surrender must complete instead (or be released by the
+        // zero-recovery gate at completion, the program's own remedy).
+        require!(
+            !loan.pending_senior_settled,
+            PristineError::SeniorSettledUnderPending
+        );
         loan.status = LoanStatus::Active;
         loan.pending_ask = 0;
+        loan.pending_senior_settled = false;
         ctx.accounts.vault.pending_loan_id = None;
         ctx.accounts.vault.pending_cursor = 0;
         ctx.accounts.claim_index.clear_snapshots();
@@ -1373,6 +1421,62 @@ pub mod pristine_sol {
             vault: loan.vault,
             loan_id: loan.loan_id,
         });
+        Ok(())
+    }
+
+    /// Free claim-index slots held by TERMINAL loans (Wonder Full fix,
+    /// Dec 28, 2026 — H-19b). The index used to be append-only, capping
+    /// a vault at MAX_INDEXED_CLAIMS *lifetime* loans. This crank drops
+    /// entries whose loans are Repaid / ResolvedUnrecovered, preserving
+    /// the order (and therefore the seniority) of everything that
+    /// remains.
+    ///
+    /// Remaining accounts: the loan accounts for a PREFIX of the index
+    /// — the first K entries, in index order. Each passed account is
+    /// verified as the PDA of its entry's loan id, program-owned, of
+    /// this vault, and matching the entry; an entry in the window is
+    /// removed only if its loan is terminal. Entries beyond the window
+    /// are untouched, so the crank pages like settlement does. Barred
+    /// while a surrender pends: index positions are load-bearing for
+    /// the pending settlement's cursor.
+    pub fn compact_claim_index<'a>(
+        ctx: Context<'_, '_, '_, 'a, CompactClaimIndex<'a>>,
+    ) -> Result<()> {
+        require!(
+            ctx.accounts.vault.pending_loan_id.is_none(),
+            PristineError::PendingCallExists
+        );
+        let vault_key = ctx.accounts.vault.key();
+        let index = &mut ctx.accounts.claim_index;
+        require_keys_eq!(index.vault, vault_key, PristineError::WrongVault);
+        let window = ctx.remaining_accounts.len().min(index.loan_ids.len());
+        let mut keep: Vec<u64> = Vec::with_capacity(index.loan_ids.len());
+        for (i, id) in index.loan_ids.iter().enumerate() {
+            if i < window {
+                let ai = &ctx.remaining_accounts[i];
+                let (expected, _) = Pubkey::find_program_address(
+                    &[b"loan", vault_key.as_ref(), &id.to_le_bytes()],
+                    ctx.program_id,
+                );
+                require_keys_eq!(ai.key(), expected, PristineError::InvalidLoanAccount);
+                require!(
+                    ai.owner == ctx.program_id,
+                    PristineError::InvalidLoanAccount
+                );
+                let loan = Loan::try_deserialize(&mut &ai.data.borrow()[..])?;
+                require!(
+                    loan.vault == vault_key && loan.loan_id == *id,
+                    PristineError::InvalidLoanAccount
+                );
+                if loan.status == LoanStatus::Repaid
+                    || loan.status == LoanStatus::ResolvedUnrecovered
+                {
+                    continue; // terminal: the slot is freed
+                }
+            }
+            keep.push(*id);
+        }
+        index.loan_ids = keep;
         Ok(())
     }
 
@@ -2008,6 +2112,17 @@ pub struct CancelPendingSurrender<'info> {
     #[account(mut, seeds = [b"claim_index", vault.key().as_ref()], bump = claim_index.bump, constraint = claim_index.vault == vault.key())]
     pub claim_index: Account<'info, ClaimIndex>,
     pub holder: Signer<'info>,
+}
+
+#[derive(Accounts)]
+pub struct CompactClaimIndex<'info> {
+    #[account(seeds = [b"vault", vault.borrower.as_ref()], bump = vault.bump)]
+    pub vault: Account<'info, Vault>,
+    #[account(mut, seeds = [b"claim_index", vault.key().as_ref()], bump = claim_index.bump, constraint = claim_index.vault == vault.key())]
+    pub claim_index: Account<'info, ClaimIndex>,
+    /// Permissionless crank: every removal is proven against the loan
+    /// account itself, so anyone may pay for the compaction.
+    pub crank: Signer<'info>,
 }
 
 #[derive(Accounts)]
