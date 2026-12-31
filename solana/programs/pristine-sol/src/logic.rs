@@ -9,6 +9,57 @@ use anchor_spl::token::{self, Transfer};
 use crate::errors::PristineError;
 use crate::state::*;
 
+/// The fee ratchet as a pure function (extracted verbatim from the
+/// `update_fees` handler, Dec 31, 2026, so the Kani harness in
+/// `proofs/` can prove it — behavior identical): every new value must
+/// be at or below its hard cap AND at or below its current setting;
+/// on success the new values are returned unchanged.
+pub fn ratchet_fees(
+    current: (u16, u16, u16),
+    new: (u16, u16, u16),
+) -> Result<(u16, u16, u16)> {
+    for (n, cur, cap) in [
+        (new.0, current.0, MAX_ORIGINATION_BPS),
+        (new.1, current.1, MAX_SERVICING_BPS),
+        (new.2, current.2, MAX_STAKING_SPREAD_BPS),
+    ] {
+        require!(n <= cap, PristineError::FeeAboveCap);
+        require!(n <= cur, PristineError::FeeRaiseNotAllowed);
+    }
+    Ok(new)
+}
+
+/// Origination fee on a funding of `amount` at `bps`: bps of the
+/// amount, rounded up, in loan-currency units. Extracted verbatim
+/// from `fund_offer` (Dec 31, 2026, for the proof harness; behavior
+/// identical). The fee is netted out of the funding: the borrower
+/// receives amount − fee and the fee recipient receives fee, both out
+/// of the lender's single disbursement of `amount`.
+pub fn origination_fee(amount: u64, bps: u16) -> Result<u64> {
+    if bps > 0 {
+        Ok(u64::try_from(ceil_div(amount as u128 * bps as u128, BPS_DENOMINATOR))
+            .map_err(|_| PristineError::Overflow)?)
+    } else {
+        Ok(0)
+    }
+}
+
+/// The unlock instant of a claim funded at `funded_at` with a
+/// borrower-set lockout of `lockout_years`: funded_at + years *
+/// SECONDS_PER_YEAR, computed with checked arithmetic — an
+/// unrepresentable unlock is an error, never a wrapped timestamp.
+/// Extracted verbatim from `fund_offer` (Dec 31, 2026, for the proof
+/// harness; behavior identical).
+pub fn compute_unlock_time(funded_at: i64, lockout_years: u32) -> Result<i64> {
+    Ok(funded_at
+        .checked_add(
+            (lockout_years as i64)
+                .checked_mul(SECONDS_PER_YEAR)
+                .ok_or(PristineError::Overflow)?,
+        )
+        .ok_or(PristineError::Overflow)?)
+}
+
 pub fn ceil_div(a: u128, b: u128) -> u128 {
     if a == 0 {
         0
@@ -416,7 +467,9 @@ pub struct ClaimLeg<'info> {
 /// (Servicing is vault-level on total collateral — a principal reduction
 /// here does NOT shrink any servicing basis; the basis moves only when
 /// the vault's collateral balance itself moves.)
-fn apply_settlement(loan: &mut Loan, settled: u128) {
+/// (`pub` since Dec 31, 2026 so the Kani harness in `proofs/` can prove
+/// it — visibility only, no behavior change.)
+pub fn apply_settlement(loan: &mut Loan, settled: u128) {
     let interest_part = settled.min(loan.accrued_interest);
     loan.accrued_interest -= interest_part;
     // settled <= principal + accrued_interest at the single call site
@@ -493,7 +546,9 @@ fn pay_leg<'a>(
 /// the vault's rep counters. (`_is_caller` is retained for call-site
 /// clarity; since the Dec 28, 2026 burn-on-settlement ruling, caller and
 /// non-caller claims are consumed identically.)
-fn settle_claim(
+/// (`pub` since Dec 31, 2026 so the Kani harness in `proofs/` can prove
+/// it — visibility only, no behavior change.)
+pub fn settle_claim(
     loan: &mut Loan,
     owed: u128,
     paid: u64,
@@ -737,7 +792,9 @@ pub fn outstanding_at(loan: &Loan, now: i64) -> Result<u128> {
 /// mirroring `pay_leg`'s arithmetic exactly, without moving any funds:
 /// full payment when the exact-output quote fits, otherwise what the
 /// remaining SOL buys (which may be zero units for zero SOL spent).
-fn project_leg_payout(want: u64, decimals: u8, micro_rate: u64, remaining_sol: u64) -> Result<(u64, u64)> {
+/// (`pub` since Dec 31, 2026 so the Kani harness in `proofs/` can prove
+/// it — visibility only, no behavior change.)
+pub fn project_leg_payout(want: u64, decimals: u8, micro_rate: u64, remaining_sol: u64) -> Result<(u64, u64)> {
     if want == 0 || remaining_sol == 0 {
         return Ok((0, 0));
     }

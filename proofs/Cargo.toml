@@ -1,0 +1,15 @@
+[package]
+name = "pristine-sol-proofs"
+version = "0.1.0"
+edition = "2021"
+description = "Kani proof harnesses for the Pristine Sol program — the Halmos analogue for the Solana side"
+
+# Standalone crate: NOT a member of the solana workspace. It depends on
+# the program crate by path and exercises its pure logic (logic.rs)
+# over symbolic inputs. Everything in src/ is compiled only under
+# cfg(kani); a plain `cargo build` of this crate is an empty lib.
+[dependencies]
+pristine-sol = { path = "../solana/programs/pristine-sol" }
+anchor-lang = "0.32.1"
+
+[workspace]

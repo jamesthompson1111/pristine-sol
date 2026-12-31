@@ -59,18 +59,17 @@ pub mod pristine_sol {
         staking_spread_bps: u16,
     ) -> Result<()> {
         let protocol = &mut ctx.accounts.protocol;
-        for (new, current, cap) in [
-            (origination_bps, protocol.origination_bps, MAX_ORIGINATION_BPS),
-            (servicing_bps, protocol.servicing_bps, MAX_SERVICING_BPS),
+        // The ratchet itself lives in logic::ratchet_fees (extracted
+        // Dec 31, 2026 so the Kani harness can prove it; behavior
+        // identical — every value at/below cap and at/below current).
+        let (origination_bps, servicing_bps, staking_spread_bps) = ratchet_fees(
             (
-                staking_spread_bps,
+                protocol.origination_bps,
+                protocol.servicing_bps,
                 protocol.staking_spread_bps,
-                MAX_STAKING_SPREAD_BPS,
             ),
-        ] {
-            require!(new <= cap, PristineError::FeeAboveCap);
-            require!(new <= current, PristineError::FeeRaiseNotAllowed);
-        }
+            (origination_bps, servicing_bps, staking_spread_bps),
+        )?;
         protocol.origination_bps = origination_bps;
         protocol.servicing_bps = servicing_bps;
         protocol.staking_spread_bps = staking_spread_bps;
@@ -587,15 +586,9 @@ pub mod pristine_sol {
         // origination fee: netted out of the funding as it passes through
         // (owner ruling, Dec 27, 2026). Same bps-ceil computation as
         // before; the source is the funding itself, never the borrower.
-        let fee = if protocol.origination_bps > 0 {
-            u64::try_from(ceil_div(
-                amount as u128 * protocol.origination_bps as u128,
-                BPS_DENOMINATOR,
-            ))
-            .map_err(|_| PristineError::Overflow)?
-        } else {
-            0
-        };
+        // (Computed by logic::origination_fee — extracted Dec 31, 2026
+        // so the Kani harness can prove it; behavior identical.)
+        let fee = origination_fee(amount, protocol.origination_bps)?;
 
         // principal net of the fee: lender -> borrower (amount − fee)
         token::transfer(
@@ -633,13 +626,9 @@ pub mod pristine_sol {
         // to price a per-loan basis at funding is gone. The `rate`
         // account stays in this instruction's account list for client
         // compatibility and is not read here.
-        let unlock_time = now
-            .checked_add(
-                (offer.lockout_years as i64)
-                    .checked_mul(SECONDS_PER_YEAR)
-                    .ok_or(PristineError::Overflow)?,
-            )
-            .ok_or(PristineError::Overflow)?;
+        // (Computed by logic::compute_unlock_time — extracted Dec 31,
+        // 2026 so the Kani harness can prove it; behavior identical.)
+        let unlock_time = compute_unlock_time(now, offer.lockout_years)?;
 
         let loan = &mut ctx.accounts.loan;
         let vault = &mut ctx.accounts.vault;

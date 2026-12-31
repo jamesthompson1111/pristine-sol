@@ -1,0 +1,11 @@
+[package]
+name = "pristine-sol-proof-observations"
+version = "0.1.0"
+edition = "2021"
+description = "Expected-failure Kani observations for Pristine Sol — counterexamples that document the proof envelope's edge (see ../REPORT.md)"
+
+[dependencies]
+pristine-sol = { path = "../../solana/programs/pristine-sol" }
+anchor-lang = "0.32.1"
+
+[workspace]
